@@ -8,6 +8,9 @@ export const buttonSvg = buttonType => {
     case "circle":
       svgContent = `<?xml version="1.0" encoding="utf-8"?><svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" viewBox="0 0 48 48" style="enable-background:new 0 0 48 48;" xml:space="preserve"><style type="text/css">.st0{fill:none;stroke-width:4;stroke-miterlimit:10;stroke-dasharray:8,3;}</style><circle class="st0" cx="24" cy="24" r="16"/></svg>`
       break
+    case "rect":
+      svgContent = `<?xml version="1.0" encoding="utf-8"?><svg version="1.1" xmlns="http://www.w3.org/2000/svg" x="0px" y="0px" viewBox="0 0 48 48" xml:space="preserve"><style type="text/css">.st0{fill:none;stroke-width:4;stroke-miterlimit:10;stroke-dasharray:8,3;}</style><rect class="st0" x="8" y="12" width="32" height="24"/></svg>`
+      break
     case "polyline":
       svgContent = `
         <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">

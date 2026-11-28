@@ -289,6 +289,16 @@ export function rasterDrawMixin(chart) {
                     )} AND (${contains_str})`
                   )
                 }
+              } else if (shape instanceof Draw.Rect) {
+                // North-aligned box selection. The rect is axis-aligned in
+                // mercator space, which is exactly lon/lat-aligned
+                // geographically — so unlike circles and polygons, the
+                // bounding-box predicate IS the exact filter, no refined
+                // containment test needed. The aabox already accounts for
+                // post-draw moves and resizes through the shape xform.
+                filterObj.shapeFilters.push(
+                  createUnlikelyStmtFromShape(shape, px, py, useLonLat)
+                )
               }
             })
           }

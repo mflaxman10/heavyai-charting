@@ -333,6 +333,26 @@ class ShapeHandler {
 }
 
 /* istanbul ignore next */
+/**
+ * Formats a radius in meters with units and precision adapted to its
+ * magnitude: meters below 1km, one-decimal km below 100km, integer km
+ * above — so the readout stays in rounded units appropriate to the
+ * current map extent as the user drags.
+ * @param {number} meters
+ * @returns {string}
+ */
+function formatRadiusMeasurement(meters) {
+  if (meters < 1000) {
+    const magnitude = Math.pow(10, Math.floor(Math.log10(meters || 1)) - 1)
+    const rounded = Math.round(meters / magnitude) * magnitude
+    return `${rounded} m`
+  }
+  if (meters < 100000) {
+    return `${(meters / 1000).toFixed(1)} km`
+  }
+  return `${Math.round(meters / 1000)} km`
+}
+
 class CircleShapeHandler extends ShapeHandler {
   // eslint-disable-next-line no-undef
   static lasso_tool_type = LassoToolSetTypes.kCircle
@@ -368,7 +388,30 @@ class CircleShapeHandler extends ShapeHandler {
     return CircleShapeHandler.lasso_tool_type
   }
 
+  updateMeasurementOverlay(event, meters) {
+    if (!this.measureDiv) {
+      this.measureDiv = document.createElement("div")
+      this.measureDiv.style.cssText =
+        "position:fixed;pointer-events:none;z-index:10000;" +
+        "background:rgba(0,0,0,0.75);color:#fff;padding:2px 8px;" +
+        "border-radius:3px;font-size:12px;white-space:nowrap;"
+      document.body.appendChild(this.measureDiv)
+    }
+    this.measureDiv.textContent = formatRadiusMeasurement(meters)
+    this.measureDiv.style.left = `${event.clientX + 14}px`
+    this.measureDiv.style.top = `${event.clientY + 14}px`
+    this.measureDiv.style.display = "block"
+  }
+
+  removeMeasurementOverlay() {
+    if (this.measureDiv) {
+      this.measureDiv.remove()
+      this.measureDiv = null
+    }
+  }
+
   deactivateShape() {
+    this.removeMeasurementOverlay()
     if (this.activeShape) {
       const shape = this.activeShape
       if (performance.now() - this.timer < 500) {
@@ -418,6 +461,7 @@ class CircleShapeHandler extends ShapeHandler {
    * @returns {Boolean} returrns true if one or more shapes were deleted as part of the destroy
    */
   destroy(destroy_type) {
+    this.removeMeasurementOverlay()
     let is_shape_deleted = false
     if (DestroyType.isCancellableDestroyType(destroy_type)) {
       if (this.activeShape) {
@@ -502,6 +546,7 @@ class CircleShapeHandler extends ShapeHandler {
           mousescreenpos[1]
         )
         this.activeShape.initialRadius = radius / 1000
+        this.updateMeasurementOverlay(event, radius)
       } else {
         const radius = Point2d.distance(this.startmouseworldpos, mousescreenpos)
         this.activeShape.radius = radius
@@ -523,6 +568,147 @@ class CircleShapeHandler extends ShapeHandler {
       event.code === "Escape" ||
       event.keyCode === 27
     ) {
+      this.cancelDraw()
+      this.enableBasemapEvents()
+    }
+  }
+}
+
+/**
+ * ShapeHandler for the north-aligned rectangle (box) selection tool.
+ * Drag from one corner to the opposite corner; the box stays axis-aligned
+ * in mercator space, which is exactly a lon/lat-aligned box geographically.
+ */
+class RectShapeHandler extends ShapeHandler {
+  // eslint-disable-next-line no-undef
+  static lasso_tool_type = LassoToolSetTypes.kRect
+
+  constructor(
+    parent,
+    drawEngine,
+    chart,
+    buttonGroup,
+    buttonId,
+    defaultStyle,
+    defaultSelectStyle
+  ) {
+    super(
+      parent,
+      drawEngine,
+      chart,
+      buttonGroup,
+      buttonId,
+      defaultStyle,
+      defaultSelectStyle
+    )
+    this.startmousepos = Point2d.create(0, 0)
+    this.startmouseworldpos = Point2d.create(0, 0)
+    this.activeshape = null
+    this.timer = null
+  }
+
+  getLassoToolType() {
+    return RectShapeHandler.lasso_tool_type
+  }
+
+  deactivateShape() {
+    if (this.activeShape) {
+      const shape = this.activeShape
+      if (performance.now() - this.timer < 500) {
+        // this is a click, so give the box a default extent centered on the
+        // click point: 10% of the current data render bounds per axis
+        const bounds = this.chart.getDataRenderBounds()
+        const w = 0.1 * Math.abs(bounds[1][0] - bounds[0][0])
+        const h = 0.1 * Math.abs(bounds[2][1] - bounds[0][1])
+        shape.width = w
+        shape.height = h
+      }
+      shape.setStyle(this.defaultStyle)
+      this.setupFinalShape(shape)
+    }
+  }
+
+  destroy(destroy_type) {
+    let is_shape_deleted = false
+    if (DestroyType.isCancellableDestroyType(destroy_type)) {
+      if (this.activeShape) {
+        this.drawEngine.deleteShape(this.activeShape)
+        this.fireEvent(LassoGlobalEventConstants.LASSO_SHAPE_DESTROY, {
+          shape: this.activeShape
+        })
+        this.activeShape = null
+        is_shape_deleted = true
+      }
+    }
+    return is_shape_deleted
+  }
+
+  mousedownCB(event) {
+    if (!this.isMouseEventInCanvas(event)) {
+      return
+    }
+
+    this.disableBasemapEvents()
+    Point2d.copy(this.startmousepos, this.getRelativeMousePosFromEvent(event))
+    this.drawEngine.project(this.startmouseworldpos, this.startmousepos)
+    this.timer = performance.now()
+
+    this.activeShape = new Draw.Rect(
+      Object.assign(
+        {
+          position: [...this.startmouseworldpos],
+          width: 0,
+          height: 0
+        },
+        this.defaultSelectStyle
+      )
+    )
+
+    const selectOpts = { rotatable: false }
+    this.canvas.focus()
+    this.addShape(this.activeShape, selectOpts)
+    this.fireEvent(LassoGlobalEventConstants.LASSO_TOOL_DRAW_STARTED)
+    event.stopImmediatePropagation()
+    event.preventDefault()
+  }
+
+  mouseupCB() {
+    this.deactivateShape()
+  }
+
+  mousemoveCB(event) {
+    if (this.activeShape) {
+      const mousepos = this.getRelativeMousePosFromEvent(event)
+      const mouseworldpos = Point2d.create(0, 0)
+      this.drawEngine.project(mouseworldpos, mousepos)
+
+      const cx = (this.startmouseworldpos[0] + mouseworldpos[0]) / 2
+      const cy = (this.startmouseworldpos[1] + mouseworldpos[1]) / 2
+      this.activeShape.setPosition([cx, cy])
+      this.activeShape.width = Math.abs(
+        mouseworldpos[0] - this.startmouseworldpos[0]
+      )
+      this.activeShape.height = Math.abs(
+        mouseworldpos[1] - this.startmouseworldpos[1]
+      )
+
+      // stopping all mousemove events, namely to stop hover callbacks
+      event.stopImmediatePropagation()
+      event.preventDefault()
+    }
+  }
+
+  clickCB() {
+    this.deactivateShape()
+  }
+
+  keydownCB(event) {
+    if (
+      event.key === "Escape" ||
+      event.code === "Escape" ||
+      event.keyCode === 27
+    ) {
+      this.removeMeasurementOverlay()
       this.cancelDraw()
       this.enableBasemapEvents()
     }
@@ -1612,6 +1798,7 @@ export default class LassoButtonGroupController {
 
     const available_lasso_tools = {
       circle: CircleShapeHandler,
+      rect: RectShapeHandler,
       polyline: PolylineShapeHandler,
       lasso: LassoShapeHandler,
       CrossSection: CrossSectionLineShapeHandler

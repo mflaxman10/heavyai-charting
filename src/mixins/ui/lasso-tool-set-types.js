@@ -50,12 +50,20 @@ export default class LassoToolSetTypes {
   // eslint-disable-next-line no-undef
   static kCrossSection = new LassoToolSetTypes(1 << 3, "cross section")
 
+  /**
+   * Bitflag identifier for the north-aligned rectangle (box) draw tool
+   * @type {Number}
+   */
+  // eslint-disable-next-line no-undef
+  static kRect = new LassoToolSetTypes(1 << 4, "rect")
+
   // eslint-disable-next-line no-undef
   static kAll = new LassoToolSetTypes(
     LassoToolSetTypes.kCircle |
       LassoToolSetTypes.kPolyLine |
       LassoToolSetTypes.kLasso |
-      LassoToolSetTypes.kCrossSection,
+      LassoToolSetTypes.kCrossSection |
+      LassoToolSetTypes.kRect,
     "all"
   )
 
@@ -63,7 +71,8 @@ export default class LassoToolSetTypes {
   static kStandard = new LassoToolSetTypes(
     LassoToolSetTypes.kCircle |
       LassoToolSetTypes.kPolyLine |
-      LassoToolSetTypes.kLasso,
+      LassoToolSetTypes.kLasso |
+      LassoToolSetTypes.kRect,
     "standard"
   )
 
