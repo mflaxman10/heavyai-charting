@@ -42,6 +42,8 @@ function create_post_filter_transform(post_filters) {
   return null
 }
 
+const CROSSFILTER_MASK_FIELD = "immerse_cf_mask"
+
 export default function rasterLayerMesh2dMixin(_layer) {
   let state = null
 
@@ -129,7 +131,23 @@ export default function rasterLayerMesh2dMixin(_layer) {
 
     assert(vega_data_formats.length <= 1)
 
-    if (typeof filter === "string" && filter.length) {
+    // mesh2d dense-grid crossfilter semantics: a WHERE clause would drop rows
+    // and desynchronize the dense W x H grid, corrupting the raster. When the
+    // layer declares a fillOpacity encoding on the reserved mask field, the
+    // crossfilter predicate is instead rewritten into that projection as a
+    // per-row CASE mask and the filter transforms are suppressed, so filtered-
+    // out cells fade rather than desynchronize the grid.
+    const mask_project = sql_parser_transforms.find(
+      t => t.type === "project" && t.expr === CROSSFILTER_MASK_FIELD
+    )
+    if (mask_project) {
+      const predicates = [filter, globalFilter].filter(
+        f => typeof f === "string" && f.length
+      )
+      mask_project.expr = predicates.length
+        ? `CASE WHEN (${predicates.join(") AND (")}) THEN 1 ELSE 0 END`
+        : "1"
+    } else if (typeof filter === "string" && filter.length) {
       sql_parser_transforms.push({
         type: "filter",
         expr: filter
@@ -144,7 +162,11 @@ export default function rasterLayerMesh2dMixin(_layer) {
       sql_parser_transforms.push(post_filter_transform)
     }
 
-    if (typeof globalFilter === "string" && globalFilter.length) {
+    if (
+      !mask_project &&
+      typeof globalFilter === "string" &&
+      globalFilter.length
+    ) {
       sql_parser_transforms.push({
         type: "filter",
         expr: globalFilter
