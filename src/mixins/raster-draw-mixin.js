@@ -145,7 +145,12 @@ export function rasterDrawMixin(chart) {
       !layer.layerType ||
       typeof layer.layerType !== "function" ||
       layer.layerType() === "points" ||
-      layer.layerType() === "heat"
+      layer.layerType() === "heat" ||
+      // mesh2d (rastermap) consumes crossfilters through its fillOpacity
+      // mask rather than a WHERE clause, but the emission direction is
+      // identical to points: shape selections become SQL predicates on the
+      // layer's x/y dimension columns in the shared crossfilter.
+      layer.layerType() === "mesh2d"
     )
   }
 
@@ -195,12 +200,7 @@ export function rasterDrawMixin(chart) {
         ? chart.getLayers()
         : [chart]
     layers.forEach(layer => {
-      if (
-        !layer.layerType ||
-        typeof layer.layerType !== "function" ||
-        layer.layerType() === "points" ||
-        layer.layerType() === "heat"
-      ) {
+      if (isLayerTypePointsOrHeatOrUndefined(layer)) {
         let crossFilter = null
         let filterObj = null
         const group = layer.group()
