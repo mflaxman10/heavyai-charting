@@ -202,7 +202,11 @@ export default function mapMixin(
           } else {
             _map[prop].disable()
 
-            if (prop === "dragPan") {
+            // maplibre's DragPanHandler has no _onMouseUp (mapbox-gl did);
+            // calling it unconditionally throws on any interaction toggle
+            // and kills crossfilter gestures. Guarded no-op is safe: the
+            // handler is being disabled anyway.
+            if (prop === "dragPan" && typeof _map[prop]._onMouseUp === "function") {
               // force a clear of the current event state on the map
               // to fully disable pans
               _map[prop]._onMouseUp({
