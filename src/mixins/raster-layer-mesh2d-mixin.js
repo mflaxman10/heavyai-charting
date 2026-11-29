@@ -262,13 +262,19 @@ export default function rasterLayerMesh2dMixin(_layer) {
   }
 
   _layer.getPrimaryColorScaleAndLegend = function() {
+    // _vega_property_output_state materializes inside __genVega, but the
+    // legend builder (stacked-legend.js) can call this before the first
+    // vega generation completes — the null return is a designed-for state
+    // there (color_scale === null -> no legend yet). Guard rather than
+    // throw; the legend fills in on the next render pass. Note the caller
+    // checks strictly for null, so normalize undefined away.
     const prop_descriptor = prop_descriptors.get("fill")
-    const scale_obj = _vega_property_output_state.getScaleForProp(
-      prop_descriptor
-    )
-    const legend_obj = prop_descriptor
-      ? _vega_property_output_state.getLegendForProperty(prop_descriptor)
-      : null
+    const scale_obj =
+      _vega_property_output_state?.getScaleForProp(prop_descriptor) ?? null
+    const legend_obj =
+      prop_descriptor && _vega_property_output_state
+        ? _vega_property_output_state.getLegendForProperty(prop_descriptor)
+        : null
     return [scale_obj, legend_obj, LEGEND_POSITIONS.BOTTOM_LEFT]
   }
 

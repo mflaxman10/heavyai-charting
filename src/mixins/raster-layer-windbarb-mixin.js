@@ -362,18 +362,23 @@ export default function rasterLayerWindBarbMixin(_layer) {
 
   _layer.getPrimaryColorScaleAndLegend = function() {
     let prop_descriptor = prop_descriptors.get("stroke")
-    let scale_obj = _vega_property_output_state?.getScaleForProp(
-      prop_descriptor
-    )
+    let scale_obj =
+      _vega_property_output_state?.getScaleForProp(prop_descriptor) ?? null
     if (!scale_obj) {
       prop_descriptor = prop_descriptors.get("fill")
-      scale_obj = _vega_property_output_state?.getScaleForProp(prop_descriptor)
+      scale_obj =
+        _vega_property_output_state?.getScaleForProp(prop_descriptor) ?? null
       if (!scale_obj) {
         prop_descriptor = null
       }
     }
+    // the caller (stacked-legend.js) treats null as the designed-for
+    // "no legend yet" state but checks for it strictly — normalize the
+    // undefined optional chaining produces when the output state hasn't
+    // materialized yet.
     const legend_obj = prop_descriptor
-      ? _vega_property_output_state?.getLegendForProperty(prop_descriptor)
+      ? _vega_property_output_state?.getLegendForProperty(prop_descriptor) ??
+        null
       : null
     return [scale_obj, legend_obj]
   }
