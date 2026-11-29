@@ -212,16 +212,20 @@ export default function rasterLayerCrossSectionTerrainMixin(_layer) {
   }
 
   function isCrossFilterObject(obj) {
-    if (
-      Object.hasOwn(obj, "type") &&
-      Object.hasOwn(obj, "getCrossfilter") &&
-      Object.hasOwn(obj, "filter")
-    ) {
-      // is this safe to assume that if these properties exist, then the object
-      // is a crossfilter-related object?
-      return true
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+      return false
     }
-    return false
+    // Dimension-like objects pass through untouched; array ranges get wrapped
+    // in the proxy below. Both dimension shapes are accepted: the
+    // heavyai-crossfilter object (getCrossfilter method) and the immerse
+    // facade dimension (crossfilter property, no getCrossfilter) — the facade
+    // otherwise failed this test and a plain object hit [...range] in the
+    // proxy ctor, throwing "Invalid attempt to spread non-iterable instance".
+    return (
+      Object.hasOwn(obj, "type") &&
+      typeof obj.filter === "function" &&
+      (Object.hasOwn(obj, "getCrossfilter") || Object.hasOwn(obj, "crossfilter"))
+    )
   }
 
   function createCrossfilterDimensionProxy(range) {
