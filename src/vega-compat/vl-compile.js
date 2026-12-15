@@ -115,11 +115,21 @@ function predicateToSql(pred) {
   if (!f) {
     return null
   }
-  if (pred.equal !== undefined) {return `(${f} = ${sqlLiteral(pred.equal)})`}
-  if (pred.lt !== undefined) {return `(${f} < ${sqlLiteral(pred.lt)})`}
-  if (pred.lte !== undefined) {return `(${f} <= ${sqlLiteral(pred.lte)})`}
-  if (pred.gt !== undefined) {return `(${f} > ${sqlLiteral(pred.gt)})`}
-  if (pred.gte !== undefined) {return `(${f} >= ${sqlLiteral(pred.gte)})`}
+  if (pred.equal !== undefined) {
+    return `(${f} = ${sqlLiteral(pred.equal)})`
+  }
+  if (pred.lt !== undefined) {
+    return `(${f} < ${sqlLiteral(pred.lt)})`
+  }
+  if (pred.lte !== undefined) {
+    return `(${f} <= ${sqlLiteral(pred.lte)})`
+  }
+  if (pred.gt !== undefined) {
+    return `(${f} > ${sqlLiteral(pred.gt)})`
+  }
+  if (pred.gte !== undefined) {
+    return `(${f} >= ${sqlLiteral(pred.gte)})`
+  }
   if (pred.range) {
     const [lo, hi] = pred.range
     return `(${f} BETWEEN ${sqlLiteral(lo)} AND ${sqlLiteral(hi)})`
@@ -127,8 +137,12 @@ function predicateToSql(pred) {
   if (pred.oneOf) {
     return `(${f} IN (${pred.oneOf.map(sqlLiteral).join(", ")}))`
   }
-  if (pred.valid === true) {return `(${f} IS NOT NULL)`}
-  if (pred.valid === false) {return `(${f} IS NULL)`}
+  if (pred.valid === true) {
+    return `(${f} IS NOT NULL)`
+  }
+  if (pred.valid === false) {
+    return `(${f} IS NULL)`
+  }
   return null
 }
 
@@ -193,7 +207,9 @@ function pushdownTransforms(baseSql, transforms) {
           : tmpl
         aggs.push(`${expr} AS ${quoteIdent(a.as || `${a.op}_${a.field}`)}`)
       }
-      if (dropped.length) {continue}
+      if (dropped.length) {
+        continue
+      }
       const groupbyClause = groupby.length
         ? ` GROUP BY ${groupby.join(", ")}`
         : ""
@@ -368,7 +384,9 @@ export function compileVegaLite(vlSpec, options = {}) {
       }
       continue // checker already flagged unsupported channels
     }
-    if (def === undefined) {continue}
+    if (def === undefined) {
+      continue
+    }
 
     // literal value → literal prop
     if (def.value !== undefined) {
@@ -491,4 +509,77 @@ export function compileVegaLite(vlSpec, options = {}) {
   }
 
   return { vega, report }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Domain-rewrite helper (P5)                                         */
+/*                                                                     */
+/*  When compileVegaLite reports "resolve-domain" notes, each names a   */
+/*  scale whose literal domain must come from MIN/MAX over the data.    */
+/*  These helpers generate the SQL, then splice results back in —       */
+/*  client-side delivery of server-computed domains (upstream C1).      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Build MIN/MAX queries for every unresolved literal domain in a compile
+ * report. Returns [{scaleName, field, sql}] — run `sql` (expects a single
+ * row with `lo`/`hi` columns) then pass results to fillDomains().
+ *
+ * @param {Object} compiled  The {vega, report} from compileVegaLite.
+ * @returns {Array}
+ */
+export function domainQueries(compiled) {
+  if (!compiled || !compiled.vega) {
+    return []
+  }
+  const dataEntry = compiled.vega.data && compiled.vega.data[0]
+  const fromSql =
+    dataEntry &&
+    (dataEntry.sql ||
+      (dataEntry.source
+        ? `SELECT * FROM ${quoteIdent(dataEntry.source)}`
+        : null))
+  const queries = []
+  for (const n of compiled.report.notes || []) {
+    if (n.severity !== "resolve-domain") {
+      continue
+    }
+    const scale = (compiled.vega.scales || []).find(s => s.name === n.feature)
+    const mark = compiled.vega.marks && compiled.vega.marks[0]
+    const prop =
+      mark &&
+      mark.properties &&
+      Object.values(mark.properties).find(
+        p => p && typeof p === "object" && p.scale === n.feature
+      )
+    const field =
+      (scale && scale.domain && scale.domain.field) ||
+      (prop && prop.field) ||
+      (scale && scale.field)
+    if (field && fromSql) {
+      queries.push({
+        scaleName: n.feature,
+        field,
+        sql: `SELECT MIN(${quoteIdent(field)}) AS lo, MAX(${quoteIdent(
+          field
+        )}) AS hi FROM (${fromSql}) t`
+      })
+    }
+  }
+  return queries
+}
+
+/**
+ * Splice resolved literal domains into a compiled vega spec.
+ * @param {Object} vega   The compiled dialect spec (mutated).
+ * @param {Object} domains  {scaleName: [lo, hi]}
+ * @returns {Object} the same spec, for chaining.
+ */
+export function fillDomains(vega, domains) {
+  for (const s of vega.scales || []) {
+    if (domains[s.name]) {
+      s.domain = domains[s.name]
+    }
+  }
+  return vega
 }

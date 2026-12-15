@@ -49,6 +49,7 @@ export { default as scatterPlot } from "./charts/scatter-plot"
 export { default as heavyaiTable } from "./charts/heavyai-table"
 export { default as boxPlot } from "./charts/box-plot"
 export { default as countWidget } from "./charts/count-widget"
+export { default as vegaChart } from "./charts/vega-chart"
 
 export { default as asyncMixin } from "./mixins/async-mixin"
 export { default as baseMixin } from "./mixins/base-mixin"
@@ -71,8 +72,13 @@ export { default as scatterMixin } from "./mixins/scatter-mixin"
 export { default as spinnerMixin } from "./mixins/spinner-mixin"
 
 export { checkSpec } from "./vega-compat/capability"
-export { compileVegaLite } from "./vega-compat/vl-compile"
+export {
+  compileVegaLite,
+  domainQueries,
+  fillDomains
+} from "./vega-compat/vl-compile"
 export * as heavydbVegaDialect from "./vega-compat/dialect"
+export { enableVegaChart, isVegaChartEnabled } from "./constants/feature-flags"
 
 export { default as legendContinuous } from "./chart-addons/legend-continuous"
 export { default as legend } from "./chart-addons/legend"
