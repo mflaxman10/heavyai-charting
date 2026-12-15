@@ -78,6 +78,13 @@ export {
   fillDomains
 } from "./vega-compat/vl-compile"
 export * as heavydbVegaDialect from "./vega-compat/dialect"
+export { validateSpec } from "./vega-compat/schema"
+export {
+  vegaChartExamples,
+  getExample,
+  exampleLanes,
+  exampleCategories
+} from "./vega-compat/examples"
 export { enableVegaChart, isVegaChartEnabled } from "./constants/feature-flags"
 
 export { default as legendContinuous } from "./chart-addons/legend-continuous"

@@ -5,65 +5,150 @@
  * The heavydb server-side render-vega dialect.
  *
  * This is NOT Vega. There is no version field, no published schema doc —
- * the authoritative definition is VegaParser.cpp and the Scales/Marks/
- * Projections type enums in heavydb's QueryRenderer. This module encodes
- * that supported surface so a spec can be checked (or a Vega-Lite spec
- * compiled) against what the server can actually render.
+ * the authoritative definition is VegaParser.cpp and the enum lookup
+ * tables in heavydb's QueryRenderer (Marks/Enums.cpp, Scales/Types.cpp,
+ * Projections/Types.h, Data/Enums/DataFormatType.cpp, Marks/Utils.h).
+ * Enum comparisons are CASE-INSENSITIVE (makeUpperCase on input).
  *
  * Anything outside this surface must render on the client Vega runtime
  * path — the capability router's decision boundary.
  */
 
+/**
+ * GeomType LUT (Marks/Enums.cpp): points, polys, symbol, lines,
+ * legacysymbol, windbarb, mesh2d. SINGULAR forms — "symbols"/"windbarbs"
+ * are rejected by the parser.
+ */
 export const MARK_TYPES = [
   "points", // scatter / point clouds
   "polys", // filled polygons (geo choropleths, regions)
+  "symbol", // symbol marks (packed shape+color; heatmap squares)
   "lines", // line charts, linework
-  "mesh2d", // raster/terrain surface meshes
-  "symbols", // symbol maps (packed shape+color)
-  "windbarbs" // wind vector barbs
+  "legacysymbol", // legacy symbol path
+  "windbarb", // wind vector barbs
+  "mesh2d" // raster/terrain surface meshes
 ]
 
+/** ScaleType LUT (Scales/Types.cpp). */
 export const SCALE_TYPES = [
   "linear",
+  "log",
   "pow",
   "sqrt",
-  "log",
   "ordinal",
   "quantize",
   "threshold"
 ]
 
+/** ProjectionType enum (Projections/Types.h): mercator only. */
 export const PROJECTION_TYPES = ["mercator"]
 
+/** ScaleInterpType (Scales/Types.h) — scale `interpolator` values. */
+export const SCALE_INTERPOLATORS = [
+  "rgb",
+  "hsl",
+  "hsl-long",
+  "lab",
+  "hcl",
+  "hcl-long"
+]
+
+/** AccumulatorType (Scales/Types.h) — scale `accumulator` values. */
+export const SCALE_ACCUMULATORS = [
+  "min",
+  "max",
+  "blend",
+  "pct",
+  "density",
+  "all"
+]
+
+/**
+ * SymbolShapeType LUT (Marks/Enums.cpp) — hyphenated forms, NOT
+ * underscores: "triangle-up", "hexagon-horiz", etc.
+ */
 export const SYMBOL_SHAPES = [
   "circle",
   "square",
   "cross",
   "diamond",
-  "triangle_up",
-  "triangle_down",
-  "triangle_left",
-  "triangle_right",
+  "triangle-up",
+  "triangle-down",
+  "triangle-right",
+  "triangle-left",
+  "hexagon-horiz",
+  "hexagon-vert",
   "wedge",
-  "hexagon_vert",
-  "hexagon_horiz",
-  "arrow_up",
-  "arrow_down",
-  "arrow_left",
-  "arrow_right"
+  "arrow",
+  "airplane"
 ]
 
-/** Data input formats the parser accepts on a data entry's `format` field. */
-export const DATA_FORMATS = ["rows", "polys", "lines", "lonLat"]
+/** AngleUnit LUT (Marks/Enums.cpp) — symbol `angleUnit` values. */
+export const ANGLE_UNITS = ["radians", "degrees"]
+
+/** LineJoinType LUT (Marks/Enums.cpp). */
+export const LINE_JOIN_TYPES = ["bevel", "round", "miter"]
 
 /**
- * Mark property names keyed by how VegaParser consumes them.
- * `scale:`-valued properties are scale-referenced encodings; the rest are
- * literal or field-referenced properties.
+ * Data `format` values. `format` is a DATA-ENTRY property (not a mark
+ * property) — it may be a shorthand string or a {type, coords, ...}
+ * object (SqlQueryLineFormatJson.cpp, EmbeddedPolyDataTable.cpp):
+ *   "polys" / {type:"polys"}          — in-situ polygon geometry
+ *   "lines" / {type:"lines", coords:{x:[x1,x2], y:[y1,y2]}}
+ *   "raster_mesh2d"                   — raster mesh (terrain)
+ *   "cross_section1d"/"cross_section2d"
+ * (rows/lonLat are the default row-table interpretation — no format key)
+ */
+export const DATA_FORMATS = [
+  "rows",
+  "lonLat",
+  "polys",
+  "lines",
+  "raster_mesh2d",
+  "cross_section1d",
+  "cross_section2d"
+]
+
+/** Data-entry transform types (Data/Transforms). */
+export const TRANSFORM_TYPES = ["aggregate", "formula"]
+
+/**
+ * Data-entry transform aggregate ops (Data/Transforms/Enums.cpp) —
+ * the server-side aggregate transform vocabulary.
+ */
+export const TRANSFORM_OPS = [
+  "count",
+  "valid",
+  "missing",
+  "min",
+  "max",
+  "sum",
+  "avg",
+  "variance",
+  "variancep",
+  "stddev",
+  "stddevp",
+  "formula",
+  "distinct",
+  "countdistinct",
+  "median",
+  "quantile",
+  "sqdiffsum",
+  "distinct_histogram",
+  "topk",
+  "bottomk"
+]
+
+/**
+ * Mark property names the parser consumes (per-mark Utils.h headers and
+ * render-property containers). `xc`/`yc` are packed-coordinate fields
+ * (e.g. heatmap xy packing); `x`/`y` are plain coordinate fields.
  */
 export const SCALE_REFERENCED_PROPS = [
   "x",
   "y",
+  "xc",
+  "yc",
   "width",
   "height",
   "fillColor",
@@ -71,12 +156,15 @@ export const SCALE_REFERENCED_PROPS = [
   "strokeWidth",
   "opacity",
   "size",
-  "shape"
+  "shape",
+  "angle"
 ]
 
 export const LITERAL_MARK_PROPS = [
   "x",
   "y",
+  "xc",
+  "yc",
   "width",
   "height",
   "fillColor",
@@ -85,23 +173,30 @@ export const LITERAL_MARK_PROPS = [
   "opacity",
   "size",
   "shape",
-  "angle"
+  "angle",
+  "angleUnit",
+  "lineJoin",
+  "miterLimit"
 ]
 
 /**
  * Field-referenced mark properties — `{field: "<column>"}` against the
- * mark's data table. (x/y on point/symbol marks, geo coordinate columns,
- * wedge angle, windbarb velocity/direction.)
+ * mark's data table (x/y on point/symbol marks, geo coordinate columns,
+ * wedge angle, windbarb velocity/direction).
  */
 export const FIELD_REF_PROPS = [
   "x",
   "y",
+  "xc",
+  "yc",
   "fillColor",
   "strokeColor",
   "opacity",
   "size",
   "shape",
-  "angle"
+  "angle",
+  "velx",
+  "vely"
 ]
 
 /**
@@ -120,16 +215,74 @@ export const TOP_LEVEL_KEYS = [
   "data",
   "scales",
   "projections",
-  "marks"
+  "marks",
+  "usermeta"
 ]
 
 /**
- * Keys explicitly absent from the render grammar — these all belong to the
- * client rendering path (axes/legends/titles are drawn by the host UI;
- * signals/signals events are interactivity the server cannot evaluate;
- * top-level `transform`/`usermeta`/`autosize`/`encode`/`config` are Vega
- * runtime concerns).
+ * Scale properties the parser consumes (Scales/Utils.h). `domain` may be
+ * an array literal, `{"data","field"}`, or `{"fields":[...]}` for
+ * multi-field domains; `range` may be an array or the strings
+ * "width"/"height".
  */
+export const SCALE_PROPS = [
+  "name",
+  "type",
+  "domain",
+  "range",
+  "default",
+  "nullValue",
+  "clamp",
+  "exponent",
+  "accumulator",
+  "minDensityCnt",
+  "maxDensityCnt",
+  "pctCategory",
+  "pctCategoryMargin",
+  "field",
+  "fields",
+  "interpolator"
+]
+
+/** Mark object keys (Marks/Utils.h). */
+export const MARK_KEYS = [
+  "type",
+  "from",
+  "transform",
+  "projection",
+  "properties"
+]
+
+/** Data entry keys (Data/Utils.h). */
+export const DATA_KEYS = [
+  "name",
+  "format",
+  "type",
+  "sql",
+  "source",
+  "dbTableName",
+  "values",
+  "url",
+  "enableHitTesting",
+  "coords",
+  "layout",
+  "from",
+  "xyCrossSection",
+  "numPoints",
+  "numPointsX",
+  "numPointsY",
+  "dWithinDistance",
+  "polysKey",
+  "factsKey",
+  "factsTableName",
+  "aggExpr",
+  "filterExpr",
+  "enableInSituPolys",
+  "geocolumn",
+  "transform"
+]
+
+/** Keys explicitly absent from the render grammar — client-runtime only. */
 export const CLIENT_ONLY_TOP_LEVEL_KEYS = [
   "axes",
   "legends",
@@ -137,7 +290,6 @@ export const CLIENT_ONLY_TOP_LEVEL_KEYS = [
   "signals",
   "events",
   "encode",
-  "usermeta",
   "autosize",
   "background",
   "padding",
@@ -146,5 +298,7 @@ export const CLIENT_ONLY_TOP_LEVEL_KEYS = [
   "transform",
   "projectionSignals",
   "styles",
-  "layout"
+  "layout",
+  "$schema",
+  "scenegraph"
 ]

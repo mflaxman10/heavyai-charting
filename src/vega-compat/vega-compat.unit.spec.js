@@ -241,7 +241,7 @@ describe("vl-compile", () => {
     )
     expect(report.issues).to.have.length(0)
     expect(vega.marks[0].type).to.equal("polys")
-    expect(vega.marks[0].format.type).to.equal("polys")
+    expect(vega.data[0].format).to.equal("polys")
     expect(vega.projections[0].type).to.equal("mercator")
   })
 
@@ -257,9 +257,9 @@ describe("vl-compile", () => {
       },
       { domains: {} }
     )
-    expect(vega.marks[0].type).to.equal("symbols")
+    expect(vega.marks[0].type).to.equal("symbol")
     expect(vega.marks[0].properties.shape).to.equal("square")
-    expect(vega.marks[0].format.type).to.equal("lonLat")
+    expect(vega.data[0].format).to.equal("lonLat")
   })
 
   it("produces a checker-valid dialect spec", () => {
@@ -284,6 +284,6 @@ describe("vl-compile", () => {
     expect(MARK_TYPES).to.include("points")
     expect(MARK_TYPES).to.not.include("rect")
     expect(SCALE_TYPES).to.include("quantize")
-    expect(SYMBOL_SHAPES).to.include("triangle_up")
+    expect(SYMBOL_SHAPES).to.include("triangle-up")
   })
 })

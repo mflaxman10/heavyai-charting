@@ -195,7 +195,7 @@ function checkDialectSpec(spec, issues, warnings, summary) {
         `unsupported mark type — server supports: ${MARK_TYPES.join(", ")}`
       )
     }
-    if (m.type === "symbols") {
+    if (m.type === "symbol" || m.type === "legacysymbol") {
       const shape = m.properties && m.properties.shape
       const shapeVal = shape && typeof shape === "object" ? shape.value : shape
       if (typeof shapeVal === "string" && !SYMBOL_SHAPES.includes(shapeVal)) {
@@ -209,16 +209,35 @@ function checkDialectSpec(spec, issues, warnings, summary) {
         )
       }
     }
-    const fmt = m.format && m.format.type
+    summary.marks.push(m.type)
+  }
+
+  // `format` is a data-entry property — shorthand string or
+  // {type, coords, ...} object.
+  for (const [i, d] of (spec.data || []).entries()) {
+    const path = `/data/${i}`
+    const fmt =
+      typeof d.format === "string" ? d.format : d.format && d.format.type
     if (fmt && !DATA_FORMATS.includes(fmt)) {
       err(
         issues,
-        `${path}/format/type`,
+        `${path}/format`,
         fmt,
         `unsupported data format — server supports: ${DATA_FORMATS.join(", ")}`
       )
     }
-    summary.marks.push(m.type)
+    // transforms on data entries — only aggregate/formula exist server-side
+    for (const [j, t] of (d.transform || []).entries()) {
+      const tname = t && t.type
+      if (tname && !["aggregate", "formula"].includes(tname)) {
+        err(
+          issues,
+          `${path}/transform/${j}`,
+          tname,
+          "data transforms support 'aggregate' and 'formula' only"
+        )
+      }
+    }
   }
 
   summary.scales = (spec.scales || []).map(s => s.type).filter(Boolean)
@@ -231,7 +250,7 @@ function checkDialectSpec(spec, issues, warnings, summary) {
  * Marks map by nearest equivalent where one exists.
  */
 const VEGA_MARK_MAP = {
-  symbol: "symbols",
+  symbol: "symbol",
   line: "lines",
   trail: null,
   rect: null,
@@ -362,8 +381,8 @@ function checkVegaSpec(spec, issues, warnings, summary) {
  */
 const VL_MARK_MAP = {
   point: "points",
-  circle: "symbols",
-  square: "symbols",
+  circle: "symbol",
+  square: "symbol",
   line: "lines",
   geoshape: "polys",
   bar: null,

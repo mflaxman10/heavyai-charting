@@ -44,10 +44,10 @@ const VL_SHAPE_TO_SYMBOL = {
   square: "square",
   cross: "cross",
   diamond: "diamond",
-  "triangle-up": "triangle_up",
-  "triangle-down": "triangle_down",
-  "triangle-right": "triangle_right",
-  "triangle-left": "triangle_left"
+  "triangle-up": "triangle-up",
+  "triangle-down": "triangle-down",
+  "triangle-right": "triangle-right",
+  "triangle-left": "triangle-left"
 }
 
 const DEFAULT_QUANTITATIVE_SCALE = "quantize"
@@ -464,8 +464,11 @@ export function compileVegaLite(vlSpec, options = {}) {
   const markEntry = {
     type: markType,
     from: { data: dataName },
-    format,
     properties: markProps
+  }
+  // `format` is a data-entry property, not a mark property.
+  if (format.type !== "rows") {
+    dataEntry.format = format.type
   }
 
   /* ---- projection ------------------------------------------------- */
