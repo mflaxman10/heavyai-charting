@@ -70,6 +70,10 @@ export { default as rasterMixin } from "./mixins/raster-mixin"
 export { default as scatterMixin } from "./mixins/scatter-mixin"
 export { default as spinnerMixin } from "./mixins/spinner-mixin"
 
+export { checkSpec } from "./vega-compat/capability"
+export { compileVegaLite } from "./vega-compat/vl-compile"
+export * as heavydbVegaDialect from "./vega-compat/dialect"
+
 export { default as legendContinuous } from "./chart-addons/legend-continuous"
 export { default as legend } from "./chart-addons/legend"
 export { default as legendCont } from "./chart-addons/dc-legend-cont"
