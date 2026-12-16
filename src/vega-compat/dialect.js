@@ -217,13 +217,16 @@ export const FIELD_REF_PROPS = [
 /**
  * Mandatory mark properties — discovered against the live render server
  * (render_vega rejects with `"<prop>" mark property must exist for …`):
- *   points   → size              (verified live 2026-12-15)
+ *   points   → size, fillColor   (verified live 2026-12-16)
  *   windbarb → speed, direction  (speed verified live; direction per docs)
  *   polys    → x, y              (verified live 2026-12-15 — the field
  *                                 refs name the polys-format vertex streams)
+ *   symbol   → width, height unless x AND x2 are both bound
+ *                                 (checked in capability.js — `size`
+ *                                 alone is rejected, verified live)
  */
 export const REQUIRED_MARK_PROPS = {
-  points: ["size"],
+  points: ["size", "fillColor"],
   windbarb: ["speed", "direction"],
   polys: ["x", "y"]
 }

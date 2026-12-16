@@ -220,6 +220,24 @@ function checkDialectSpec(spec, issues, warnings, summary) {
         )
       }
     }
+    // symbol marks are sized via width/height unless corner-anchored with
+    // BOTH x and x2 — `size` alone is rejected at render (verified live)
+    if (
+      (m.type === "symbol" || m.type === "legacysymbol") &&
+      m.properties &&
+      !(m.properties.x !== undefined && m.properties.x2 !== undefined)
+    ) {
+      for (const req of ["width", "height"]) {
+        if (m.properties[req] === undefined) {
+          err(
+            issues,
+            `${path}/properties`,
+            req,
+            `"${req}" mark property must exist for ${m.type} marks without x/x2 corner anchors`
+          )
+        }
+      }
+    }
     summary.marks.push(m.type)
   }
 

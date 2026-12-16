@@ -139,6 +139,217 @@ describe("examples reference only live tables", () => {
   }
 })
 
+describe("server-verified render constraints (maraathi, 2026-12)", () => {
+  // Facts below were established by rendering each example against the
+  // live pr1128-srv container and reading its error messages — the
+  // gallery must never regress on any of them.
+  const DIALECT = vegaChartExamples({ lane: "server" })
+  const STUB_DOMAINS = {
+    x_scale: [0, 1],
+    y_scale: [0, 1],
+    color_scale: [0, 1],
+    size_scale: [0, 1],
+    opacity_scale: [0, 1]
+  }
+  const COMPILED = vegaChartExamples({ lane: "compiled" }).map(e => ({
+    id: e.id,
+    spec: compileVegaLite(e.spec, { domains: STUB_DOMAINS }).vega
+  }))
+  const ALL = DIALECT.concat(COMPILED)
+
+  const iterMarks = spec =>
+    (spec && spec.marks ? spec.marks : []).map((m, i) => [
+      `/marks/${i}`,
+      m.type,
+      m.properties || {},
+      m
+    ])
+
+  it("no data entry uses `source` (catalog lookup fails at render)", () => {
+    for (const { id, spec } of ALL) {
+      for (const [i, d] of (spec.data || []).entries()) {
+        expect(
+          d.source,
+          `${id}: /data/${i}/source — use a sql data entry`
+        ).to.be.undefined
+      }
+    }
+  })
+
+  it("no scale domain references {data,field} (dead without source)", () => {
+    for (const { id, spec } of ALL) {
+      for (const s of spec.scales || []) {
+        const d = s.domain
+        expect(
+          Boolean(d && typeof d === "object" && !Array.isArray(d) && d.data),
+          `${id}: scale "${s.name}" has a data-referenced domain`
+        ).to.be.false
+      }
+    }
+  })
+
+  it("points marks carry size AND fillColor (both mandatory)", () => {
+    for (const { id, spec } of ALL) {
+      for (const [path, type, props] of iterMarks(spec)) {
+        if (type === "points") {
+          expect(props.size, `${id}${path}/size`).to.not.be.undefined
+          expect(props.fillColor, `${id}${path}/fillColor`).to.not.be
+            .undefined
+        }
+      }
+    }
+  })
+
+  it("symbol marks carry width+height when not x/x2 corner-anchored", () => {
+    for (const { id, spec } of ALL) {
+      for (const [path, type, props] of iterMarks(spec)) {
+        if (type === "symbol" || type === "legacysymbol") {
+          if (props.x !== undefined && props.x2 !== undefined) {
+            continue
+          }
+          expect(props.width, `${id}${path}/width`).to.not.be.undefined
+          expect(props.height, `${id}${path}/height`).to.not.be.undefined
+        }
+      }
+    }
+  })
+
+  it("polys marks carry x and y (vertex stream refs)", () => {
+    for (const { id, spec } of ALL) {
+      for (const [path, type, props] of iterMarks(spec)) {
+        if (type === "polys") {
+          expect(props.x, `${id}${path}/x`).to.not.be.undefined
+          expect(props.y, `${id}${path}/y`).to.not.be.undefined
+        }
+      }
+    }
+  })
+
+  it("windbarb marks carry speed+direction (not velx/vely)", () => {
+    for (const { id, spec } of ALL) {
+      for (const [path, type, props] of iterMarks(spec)) {
+        if (type === "windbarb") {
+          expect(props.speed, `${id}${path}/speed`).to.not.be.undefined
+          expect(props.direction, `${id}${path}/direction`).to.not.be
+            .undefined
+          expect(props.velx, `${id}${path}/velx`).to.be.undefined
+          expect(props.vely, `${id}${path}/vely`).to.be.undefined
+        }
+      }
+    }
+  })
+
+  it("numeric-channel scale ranges are numeric, not color palettes", () => {
+    // A color-palette range bound to size/width/height/opacity fails at
+    // render: "Cannot convert a color ... to a numeric value"
+    for (const { id, spec } of ALL) {
+      const colorScaled = new Set()
+      for (const [, , props] of iterMarks(spec)) {
+        for (const [k, v] of Object.entries(props)) {
+          if (
+            v &&
+            typeof v === "object" &&
+            v.scale &&
+            (k === "fillColor" || k === "strokeColor")
+          ) {
+            colorScaled.add(v.scale)
+          }
+        }
+      }
+      for (const s of spec.scales || []) {
+        if (!colorScaled.has(s.name) && Array.isArray(s.range)) {
+          const named = ["width", "height"]
+          if (!named.includes(s.range)) {
+            const allNumeric = s.range.every(v => typeof v === "number")
+            expect(
+              allNumeric,
+              `${id}: non-color scale "${s.name}" has a non-numeric range`
+            ).to.be.true
+          }
+        }
+      }
+    }
+  })
+
+  it("scale interpolators use Interpolate* enum names", () => {
+    const VALID = new Set([
+      "InterpolateRGB",
+      "InterpolateHsl",
+      "InterpolateHslLong",
+      "InterpolateLab",
+      "InterpolateHcl",
+      "InterpolateHclLong"
+    ])
+    for (const { id, spec } of ALL) {
+      for (const s of spec.scales || []) {
+        if (s.interpolator !== undefined) {
+          expect(
+            VALID.has(s.interpolator),
+            `${id}: scale "${s.name}" interpolator "${s.interpolator}"`
+          ).to.be.true
+        }
+      }
+    }
+  })
+
+  it("no lonLat format and no lines-marks from live data", () => {
+    // lonLat format is rejected at parse; a LINESTRING column cannot be
+    // produced from the live tables (no ST_MakeLine, literals only in
+    // ST_GeomFromText), and the {coords:...} form segfaults the server.
+    for (const { id, spec } of ALL) {
+      for (const [i, d] of (spec.data || []).entries()) {
+        const fmt =
+          typeof d.format === "string" ? d.format : d.format && d.format.type
+        expect(fmt, `${id}: /data/${i}/format`).to.not.equal("lonLat")
+        expect(fmt, `${id}: /data/${i}/format`).to.not.equal("lines")
+      }
+      for (const [path, type] of iterMarks(spec)) {
+        expect(type, `${id}${path}`).to.not.equal("lines")
+      }
+    }
+  })
+
+  it("points/symbol data sql does not SELECT * from geo tables (vertex buffer breaks)", () => {
+    // `SELECT *` over a table with a GEOMETRY column pulls the geom into
+    // the query layout buffer: "bytes-per-vertex ... does not align".
+    // polys marks are exempt — they need the geom column. Non-geo tables
+    // (r_rgb_flat, r_dem) have no geom and are safe.
+    const GEO_TABLES = /\b(heavyai_us_states|heavyai_countries)\b/i
+    for (const { id, spec } of ALL) {
+      const byName = {}
+      for (const d of spec.data || []) {
+        if (d.name) {
+          byName[d.name] = d
+        }
+      }
+      for (const [path, type, , mark] of iterMarks(spec)) {
+        if (type !== "points" && type !== "symbol") {
+          continue
+        }
+        const d = mark.from && byName[mark.from.data]
+        if (d && typeof d.sql === "string") {
+          const geoStar = /select \*/i.test(d.sql) && GEO_TABLES.test(d.sql)
+          expect(
+            geoStar,
+            `${id}${path}: data "${d.name}" SELECTs * from a geo table`
+          ).to.be.false
+        }
+      }
+    }
+  })
+
+  it("no compiled spec emits a null domain (server rejects non-object/array)", () => {
+    for (const { id, spec } of COMPILED) {
+      for (const s of (spec && spec.scales) || []) {
+        expect(
+          s.domain === null,
+          `${id}: scale "${s.name}" emitted domain:null`
+        ).to.be.false
+      }
+    }
+  })
+})
+
 describe("schema validator (T1)", () => {
   it("accepts a well-formed spec", () => {
     const v = validateSpec(getExample("packed-scatter").spec)

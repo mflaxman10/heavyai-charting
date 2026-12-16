@@ -22,7 +22,8 @@ describe("vega-compat capability checker", () => {
           properties: {
             x: { field: "lon" },
             y: { field: "lat" },
-            size: 4
+            size: 4,
+            fillColor: "#22A7F0"
           }
         }
       ]

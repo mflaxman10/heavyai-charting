@@ -40,7 +40,12 @@ const dialectSpec = () => ({
       type: "points",
       from: { data: "t" },
       format: { type: "rows" },
-      properties: { x: { field: "a" }, y: { field: "b" }, size: 3 }
+      properties: {
+        x: { field: "a" },
+        y: { field: "b" },
+        size: 3,
+        fillColor: "#22A7F0"
+      }
     }
   ]
 })
