@@ -123,27 +123,24 @@ export const sampleLimit = {
   }
 }
 
-export const lineChart = {
-  id: "vl-line",
+export const countryScatter = {
+  id: "vl-country-scatter",
   lane: "compiled",
-  category: "lines",
-  title: "Band profile line",
+  category: "point clouds",
+  title: "Country GDP vs population",
   description:
-    "Line mark over an aggregate — mean band_2 per band_1 value, pushed down as GROUP BY.",
-  requiresTable: "r_rgb_flat (band_1, band_2)",
+    "Point marks over heavyai_countries — population vs GDP, colored by population.",
+  requiresTable: "heavyai_countries (POP_EST, GDP_MD)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
-    mark: "line",
-    data: { source: "r_rgb_flat" },
-    transform: [
-      {
-        aggregate: [{ op: "mean", field: "band_2", as: "avg_b2" }],
-        groupby: ["band_1"]
-      }
-    ],
+    mark: "point",
+    // Explicit columns — `SELECT *` would pull `geom` into the vertex
+    // buffer and the server rejects the layout.
+    data: { sql: "SELECT POP_EST, GDP_MD FROM heavyai_countries" },
     encoding: {
-      x: { field: "band_1", type: "quantitative" },
-      y: { field: "avg_b2", type: "quantitative" }
+      x: { field: "POP_EST", type: "quantitative" },
+      y: { field: "GDP_MD", type: "quantitative" },
+      color: { field: "POP_EST", type: "quantitative" }
     }
   }
 }
@@ -173,6 +170,6 @@ export const VL_EXAMPLES = [
   geoSymbolMap,
   filteredAggregate,
   sampleLimit,
-  lineChart,
+  countryScatter,
   geoChoroplethVl
 ]

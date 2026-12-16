@@ -11,9 +11,13 @@
  *   r_rgb_flat          — flattened RGB raster, 40k rows:
  *                         x/y DOUBLE (lon/lat degrees, x∈[-83.225,-83.223],
  *                         y∈[39.817,39.819]), band_1/band_2/band_3 SMALLINT
- *   heavyai_us_states   — US state polygons (polys format detects the
- *                         geometry column; rowid always exists)
- *   r_dem               — raster DEM tile (raster_mesh2d)
+ *   heavyai_us_states   — US state polygons: id, abbr, name, geom
+ *   heavyai_countries   — world polygons: NAME, GDP_MD, POP_EST, geom
+ *                         (polys format detects the geometry column)
+ *   r_dem               — DEM as a point table: x, y, band_1 FLOAT
+ *                         (elevation). No raster-typed columns exist
+ *                         on the demo server, so raster_mesh2d has no
+ *                         runnable example.
  */
 
 const W = 512
@@ -169,7 +173,7 @@ export const windbarbs = {
   category: "weather & field",
   title: "Wind barb field",
   description:
-    "Directional glyphs with velocity-encoded pennants — a genuinely exotic mark type. Raster bands stand in for velocity components.",
+    "Directional glyphs with velocity-encoded pennants — a genuinely exotic mark type. Raster bands stand in for speed/direction measures.",
   requiresTable: "r_rgb_flat (x, y, band_2, band_3)",
   spec: {
     width: W,
@@ -177,7 +181,8 @@ export const windbarbs = {
     data: [
       {
         name: "wind",
-        sql: "SELECT x, y, band_2 AS vel_x, band_3 AS vel_y FROM r_rgb_flat"
+        sql:
+          "SELECT x, y, band_2 AS speed, band_3 AS direction FROM r_rgb_flat"
       }
     ],
     scales: [
@@ -198,10 +203,11 @@ export const windbarbs = {
         properties: {
           x: { scale: "x", field: "x" },
           y: { scale: "y", field: "y" },
-          velx: { field: "vel_x" },
-          vely: { field: "vel_y" },
-          fillColor: { scale: "vel", field: "vel_x" },
-          size: 10
+          speed: { field: "speed" },
+          direction: { field: "direction" },
+          fillColor: { scale: "vel", field: "speed" },
+          size: 10,
+          quantizeDirection: 1
         }
       }
     ]
@@ -212,27 +218,26 @@ export const choropleth = {
   id: "choropleth",
   lane: "server",
   category: "geo",
-  title: "Geo choropleth",
+  title: "World population choropleth",
   description:
-    "Filled US state polygons with a quantize ramp — the polys format detects the geometry column itself. Mercator projection.",
-  requiresTable: "heavyai_us_states (polygon geometry)",
+    "Filled country polygons colored by POP_EST with a quantize ramp — the polys format detects the geometry column itself. Mercator projection.",
+  requiresTable: "heavyai_countries (POP_EST, geom)",
   spec: {
     width: W,
     height: H,
     data: [
       {
-        name: "states",
+        name: "countries",
         format: "polys",
-        sql: "SELECT *, rowid AS pop FROM heavyai_us_states"
+        sql: "SELECT * FROM heavyai_countries"
       }
     ],
     scales: [
       {
         name: "pop",
         type: "quantize",
-        domain: [0, 60],
-        range: ["#f7fbff", "#08306b"],
-        interpolator: "rgb"
+        domain: [0, 1400000000],
+        range: ["#f7fbff", "#08306b"]
       }
     ],
     projections: [
@@ -245,10 +250,12 @@ export const choropleth = {
     marks: [
       {
         type: "polys",
-        from: { data: "states" },
+        from: { data: "countries" },
         projection: "merc",
         properties: {
-          fillColor: { scale: "pop", field: "pop" },
+          x: { field: "x" },
+          y: { field: "y" },
+          fillColor: { scale: "pop", field: "POP_EST" },
           strokeColor: "white",
           strokeWidth: 0.5
         }
@@ -258,49 +265,65 @@ export const choropleth = {
 }
 
 export const lineNetwork = {
-  id: "line-network",
+  id: "layered-overlay",
   lane: "server",
   category: "geo",
-  title: "Line network",
+  title: "Layered geo + points",
   description:
-    "Endpoint-paired linework — short segments radiating from each raster pixel via the lines coord format.",
-  requiresTable: "r_rgb_flat (x, y, band_1)",
+    "Two marks composited server-side — country borders under the raster point cloud. Lines-format data needs a real LINESTRING column (none on this server — the coords form crashes it, a live-discovered bug).",
+  requiresTable: "heavyai_countries + r_rgb_flat",
   spec: {
     width: W,
     height: H,
     data: [
       {
-        name: "lines",
-        format: {
-          type: "lines",
-          coords: { x: ["x1", "x2"], y: ["y1", "y2"] }
-        },
-        sql:
-          "SELECT x AS x1, y AS y1, x + 0.0004 AS x2, y + 0.00025 AS y2, " +
-          "band_1 AS color, rowid FROM r_rgb_flat"
+        name: "countries",
+        format: "polys",
+        sql: "SELECT * FROM heavyai_countries"
+      },
+      {
+        name: "pix",
+        sql: "SELECT x, y, band_1 AS c FROM r_rgb_flat"
       }
     ],
     scales: [
       { name: "x", type: "linear", domain: X_DOMAIN, range: "width" },
       { name: "y", type: "linear", domain: Y_DOMAIN, range: "height" },
       {
-        name: "carrier",
+        name: "col",
         type: "quantize",
         domain: [0, 255],
-        range: ["#22a7f0", "#ff9e00", "#45d4e8", "#d40215"]
+        range: ["#1a1a2e", "#e94560"]
       }
     ],
-    projections: [],
+    projections: [
+      {
+        name: "merc",
+        type: "mercator",
+        bounds: { x: X_DOMAIN, y: Y_DOMAIN }
+      }
+    ],
     marks: [
       {
-        type: "lines",
-        from: { data: "lines" },
+        type: "polys",
+        from: { data: "countries" },
+        projection: "merc",
         properties: {
-          x: { scale: "x" },
-          y: { scale: "y" },
-          strokeColor: { scale: "carrier", field: "color" },
-          strokeWidth: 0.5,
-          opacity: 0.6
+          x: { field: "x" },
+          y: { field: "y" },
+          fillColor: "rgba(40,40,60,0.8)",
+          strokeColor: "rgba(255,255,255,0.35)",
+          strokeWidth: 0.5
+        }
+      },
+      {
+        type: "points",
+        from: { data: "pix" },
+        properties: {
+          x: { scale: "x", field: "x" },
+          y: { scale: "y", field: "y" },
+          fillColor: { scale: "col", field: "c" },
+          size: 3
         }
       }
     ]
@@ -308,31 +331,42 @@ export const lineNetwork = {
 }
 
 export const terrainSection = {
-  id: "terrain-section",
+  id: "dem-elevation",
   lane: "server",
   category: "weather & field",
-  title: "Terrain mesh2d",
+  title: "DEM elevation field",
   description:
-    "Raster-mesh surface over the DEM tile — the raster_mesh2d format drives the 3D-ish terrain path and detects the raster column itself.",
-  requiresTable: "r_dem (raster tile column)",
+    "Terrain as an elevation-colored point cloud — r_dem carries elevation in band_1 (FLOAT, ~286 m over this tile). A mesh2d raster render needs a raster-typed column, which no demo table has.",
+  requiresTable: "r_dem (x, y, band_1)",
   spec: {
     width: W,
     height: H,
     data: [
       {
         name: "dem",
-        format: "raster_mesh2d",
-        sql: "SELECT * FROM r_dem"
+        sql: "SELECT x, y, band_1 AS elev FROM r_dem"
       }
     ],
-    scales: [],
+    scales: [
+      { name: "x", type: "linear", domain: X_DOMAIN, range: "width" },
+      { name: "y", type: "linear", domain: Y_DOMAIN, range: "height" },
+      {
+        name: "elev",
+        type: "quantize",
+        domain: [285, 288],
+        range: ["#0d0887", "#f0f921"]
+      }
+    ],
     projections: [],
     marks: [
       {
-        type: "mesh2d",
+        type: "points",
         from: { data: "dem" },
         properties: {
-          fillColor: "#8ab3d6"
+          x: { scale: "x", field: "x" },
+          y: { scale: "y", field: "y" },
+          fillColor: { scale: "elev", field: "elev" },
+          size: 4
         }
       }
     ]
@@ -343,17 +377,17 @@ export const multifieldDomain = {
   id: "multifield-domain",
   lane: "server",
   category: "point clouds",
-  title: "Multi-field scale domain",
+  title: "Shared-band color domain",
   description:
-    "One color scale spanning several columns — {fields: [a, b]} gives a shared range across series. Source-table data makes the domain ref legal.",
-  requiresTable: "r_rgb_flat (x, y, band_1, band_2)",
+    "One quantize scale spans band_1-colored points — the shared [0,255] band range gives a common color basis. (Server-side {fields:[a,b]} multi-column domains need source-table data, which fails catalog lookup on this build.)",
+  requiresTable: "r_rgb_flat (x, y, band_1)",
   spec: {
     width: W,
     height: H,
     data: [
       {
         name: "obs",
-        source: "r_rgb_flat"
+        sql: "SELECT x, y, band_1, band_2 FROM r_rgb_flat"
       }
     ],
     scales: [
@@ -362,7 +396,7 @@ export const multifieldDomain = {
       {
         name: "shared",
         type: "quantize",
-        domain: { data: "obs", fields: ["band_1", "band_2"] },
+        domain: [0, 255],
         range: ["#f7fbff", "#08306b"]
       }
     ],
@@ -409,13 +443,14 @@ export const wedgeHeading = {
         type: "symbol",
         from: { data: "tracks" },
         properties: {
-          x: { scale: "x", field: "x" },
-          y: { scale: "y", field: "y" },
+          xc: { scale: "x", field: "x" },
+          yc: { scale: "y", field: "y" },
           shape: "wedge",
           angle: { field: "heading_deg" },
           angleUnit: "degrees",
           fillColor: "#22a7f0",
-          size: 12
+          width: 14,
+          height: 14
         }
       }
     ]

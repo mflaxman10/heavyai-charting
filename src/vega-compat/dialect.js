@@ -43,14 +43,29 @@ export const SCALE_TYPES = [
 /** ProjectionType enum (Projections/Types.h): mercator only. */
 export const PROJECTION_TYPES = ["mercator"]
 
-/** ScaleInterpType (Scales/Types.h) — scale `interpolator` values. */
+/**
+ * ScaleInterpType — scale `interpolator` values.
+ * Verified against the live render server (2026-12-15): the parse-time
+ * validator list is exactly [InterpolateRGB, InterpolateHsl,
+ * InterpolateHslLong, InterpolateLab, InterpolateHcl, InterpolateHclLong].
+ * The heavyai-lineage client enum (InterpolateType.js) emits lowercase
+ * "rgb"/"hsl"/... which THIS server rejects — a real lineage spelling
+ * difference. Both sets are listed so the checker accepts either; specs
+ * intended for the NVIDIA-lineage server must use the Interpolate* forms.
+ */
 export const SCALE_INTERPOLATORS = [
   "rgb",
   "hsl",
   "hsl-long",
   "lab",
   "hcl",
-  "hcl-long"
+  "hcl-long",
+  "InterpolateRGB",
+  "InterpolateHsl",
+  "InterpolateHslLong",
+  "InterpolateLab",
+  "InterpolateHcl",
+  "InterpolateHclLong"
 ]
 
 /** AccumulatorType (Scales/Types.h) — scale `accumulator` values. */
@@ -195,9 +210,23 @@ export const FIELD_REF_PROPS = [
   "size",
   "shape",
   "angle",
-  "velx",
-  "vely"
+  "speed",
+  "direction"
 ]
+
+/**
+ * Mandatory mark properties — discovered against the live render server
+ * (render_vega rejects with `"<prop>" mark property must exist for …`):
+ *   points   → size              (verified live 2026-12-15)
+ *   windbarb → speed, direction  (speed verified live; direction per docs)
+ *   polys    → x, y              (verified live 2026-12-15 — the field
+ *                                 refs name the polys-format vertex streams)
+ */
+export const REQUIRED_MARK_PROPS = {
+  points: ["size"],
+  windbarb: ["speed", "direction"],
+  polys: ["x", "y"]
+}
 
 /**
  * Scale-domain rule (ScaleDomainRangeData.h): a `{"data","field"}` domain

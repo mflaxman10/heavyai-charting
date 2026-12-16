@@ -11,7 +11,7 @@ describe("vega-compat capability checker", () => {
     const r = checkSpec({
       width: 256,
       height: 256,
-      data: [{ name: "t", source: "tbl" }],
+      data: [{ name: "t", sql: "SELECT * FROM tbl" }],
       scales: [{ name: "x", type: "linear", domain: [0, 1], range: [0, 256] }],
       projections: [],
       marks: [
@@ -19,7 +19,11 @@ describe("vega-compat capability checker", () => {
           type: "points",
           from: { data: "t" },
           format: { type: "rows" },
-          properties: { x: { field: "lon" }, y: { field: "lat" } }
+          properties: {
+            x: { field: "lon" },
+            y: { field: "lat" },
+            size: 4
+          }
         }
       ]
     })
@@ -53,15 +57,14 @@ describe("vega-compat capability checker", () => {
       .true
   })
 
-  it("allows data-referenced domains on source tables", () => {
+  it("rejects source-table data entries (fail at render on live server)", () => {
     const r = checkSpec({
       data: [{ name: "d", source: "tbl" }],
-      scales: [
-        { name: "x", type: "linear", domain: { data: "d", field: "x" } }
-      ],
+      scales: [{ name: "x", type: "linear", domain: [0, 1] }],
       marks: []
     })
-    expect(r.warnings).to.have.length(0)
+    expect(r.serverCompatible).to.be.false
+    expect(r.issues.some(i => i.feature === "tbl")).to.be.true
   })
 
   it("detects full-Vega specs and flags client-only features", () => {
@@ -138,12 +141,15 @@ describe("vl-compile", () => {
     expect(report.issues).to.have.length(0)
     expect(vega.width).to.equal(800)
     expect(vega.data).to.have.length(1)
-    expect(vega.data[0].source).to.equal("flights")
+    // source-table input compiles to a sql entry — the `source` data form
+    // fails catalog lookup at render on the live server (verified)
+    expect(vega.data[0].sql).to.equal('SELECT * FROM flights')
     expect(vega.marks).to.have.length(1)
     expect(vega.marks[0].type).to.equal("points")
     const xs = vega.scales.find(s => s.name === "x_scale")
-    // source-table data → data-referenced domain is legal
-    expect(xs.domain).to.deep.equal({ data: "vl_data", field: "lon" })
+    // sql-backed data → domain must resolve via MIN/MAX (resolve-domain note)
+    expect(xs.domain).to.equal(null)
+    expect(report.notes.some(n => n.severity === "resolve-domain")).to.be.true
     expect(vega.marks[0].properties.fillColor).to.deep.equal({
       scale: "color_scale",
       field: "carrier"
@@ -259,7 +265,10 @@ describe("vl-compile", () => {
     )
     expect(vega.marks[0].type).to.equal("symbol")
     expect(vega.marks[0].properties.shape).to.equal("square")
-    expect(vega.data[0].format).to.equal("lonLat")
+    // lonLat format is rejected by the live server — no format emitted
+    expect(vega.data[0].format).to.equal(undefined)
+    // symbol marks size via width/height, not size
+    expect(vega.marks[0].properties.width).to.exist
   })
 
   it("produces a checker-valid dialect spec", () => {

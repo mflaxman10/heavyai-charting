@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import "./test-dom-shim" // eslint-disable-line — must precede d3 imports
+// must precede d3 imports
+import "./test-dom-shim" // eslint-disable-line
 import { expect } from "chai"
 import vegaChart from "../charts/vega-chart"
 import { enableVegaChart, isVegaChartEnabled } from "../constants/feature-flags"
@@ -31,7 +32,7 @@ function mockCon(overrides = {}) {
 const dialectSpec = () => ({
   width: 200,
   height: 200,
-  data: [{ name: "t", source: "tbl" }],
+  data: [{ name: "t", sql: "SELECT * FROM tbl" }],
   scales: [{ name: "x", type: "linear", domain: [0, 1], range: [0, 200] }],
   projections: [],
   marks: [
@@ -39,7 +40,7 @@ const dialectSpec = () => ({
       type: "points",
       from: { data: "t" },
       format: { type: "rows" },
-      properties: { x: { field: "a" }, y: { field: "b" } }
+      properties: { x: { field: "a" }, y: { field: "b" }, size: 3 }
     }
   ]
 })
@@ -104,9 +105,10 @@ describe("vegaChart (feature-flagged)", () => {
       .domains({})
     return chart.renderAsync().then(() => {
       expect(con.calls.renders).to.have.length(1)
-      // sql-backed? no — source table → domain refs, no MIN/MAX needed.
+      // source input compiles to a sql entry — `source` data fails at
+      // render on the live server; domains resolve via MIN/MAX queries
       const sent = JSON.parse(con.calls.renders[0].spec)
-      expect(sent.data[0].source).to.equal("flights")
+      expect(sent.data[0].sql).to.equal('SELECT * FROM flights')
       expect(sent.marks[0].type).to.equal("points")
       expect(chart.compatReport().dialect).to.equal("vega-lite")
     })

@@ -151,15 +151,24 @@ export default function vegaChart(parent, chartGroup) {
       return Promise.all(
         queries.map(q =>
           _con.queryAsync(q.sql).then(rows => {
+            if (q.nominal) {
+              const list = (rows || []).map(r => r.v)
+              return { name: q.scaleName, domain: list }
+            }
             const row = rows && (rows[0] || (rows.results && rows.results[0]))
-            return { name: q.scaleName, lo: row && row.lo, hi: row && row.hi }
+            return {
+              name: q.scaleName,
+              domain: row && row.lo !== null && row.lo !== undefined
+                ? [row.lo, row.hi]
+                : null
+            }
           })
         )
       ).then(resolved => {
         const resolvedMap = {}
         for (const r of resolved) {
-          if (r.lo !== null && r.lo !== undefined) {
-            resolvedMap[r.name] = [r.lo, r.hi]
+          if (r.domain) {
+            resolvedMap[r.name] = r.domain
           }
         }
         return JSON.stringify(fillDomains(compiled.vega, resolvedMap))

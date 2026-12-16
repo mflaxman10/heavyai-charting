@@ -32,6 +32,7 @@ import {
   SYMBOL_SHAPES,
   DATA_FORMATS,
   DOMAIN_REF_ALLOWED_SOURCES,
+  REQUIRED_MARK_PROPS,
   TOP_LEVEL_KEYS,
   CLIENT_ONLY_TOP_LEVEL_KEYS
 } from "./dialect"
@@ -209,6 +210,16 @@ function checkDialectSpec(spec, issues, warnings, summary) {
         )
       }
     }
+    for (const req of REQUIRED_MARK_PROPS[m.type] || []) {
+      if (!m.properties || m.properties[req] === undefined) {
+        err(
+          issues,
+          `${path}/properties`,
+          req,
+          `"${req}" mark property must exist for ${m.type} marks`
+        )
+      }
+    }
     summary.marks.push(m.type)
   }
 
@@ -216,6 +227,17 @@ function checkDialectSpec(spec, issues, warnings, summary) {
   // {type, coords, ...} object.
   for (const [i, d] of (spec.data || []).entries()) {
     const path = `/data/${i}`
+    // `source`-table entries parse but fail catalog lookup at render on
+    // the live server ("Failed to find DataTable" — verified). Always
+    // emit `sql` instead; {data,field} domain refs are therefore dead too.
+    if (typeof d.source === "string") {
+      err(
+        issues,
+        `${path}/source`,
+        d.source,
+        "source-table data entries fail at render on the live server — use a sql data entry"
+      )
+    }
     const fmt =
       typeof d.format === "string" ? d.format : d.format && d.format.type
     if (fmt && !DATA_FORMATS.includes(fmt)) {

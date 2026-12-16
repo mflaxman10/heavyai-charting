@@ -69,13 +69,31 @@ const MOCK_CATALOG = {
             { name: "band_2", type: "SMALLINT" },
             { name: "band_3", type: "SMALLINT" }
           ]
-        : t === "r_dem" || t === "r_rgb"
-          ? [{ name: "raster", type: "RASTER" }]
-          : [
-              { name: "rowid", type: "BIGINT" },
-              { name: "name", type: "TEXT" },
-              { name: `${t}_geom`, type: "GEOMETRY" }
+        : t === "r_dem"
+          ? [
+              { name: "x", type: "DOUBLE" },
+              { name: "y", type: "DOUBLE" },
+              { name: "band_1", type: "FLOAT" }
             ]
+          : t === "r_rgb"
+            ? [
+                { name: "x", type: "DOUBLE" },
+                { name: "y", type: "DOUBLE" },
+                { name: "packed_color", type: "INTEGER" }
+              ]
+            : t === "heavyai_countries"
+              ? [
+                  { name: "NAME", type: "TEXT" },
+                  { name: "GDP_MD", type: "INTEGER" },
+                  { name: "POP_EST", type: "DOUBLE" },
+                  { name: "geom", type: "GEOMETRY" }
+                ]
+              : [
+                  { name: "id", type: "TEXT" },
+                  { name: "abbr", type: "TEXT" },
+                  { name: "name", type: "TEXT" },
+                  { name: "geom", type: "GEOMETRY" }
+                ]
     )
 }
 const catalog = /mockcatalog/.test(location.search)

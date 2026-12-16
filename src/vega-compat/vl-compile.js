@@ -51,8 +51,20 @@ const VL_SHAPE_TO_SYMBOL = {
 }
 
 const DEFAULT_POINT_SIZE = 6
+const DEFAULT_POINT_COLOR = "#22A7F0"
 const DEFAULT_QUANTITATIVE_SCALE = "quantize"
 const DEFAULT_NOMINAL_SCALE = "ordinal"
+// Scale ranges are channel-typed — a color palette bound to a numeric
+// prop (size/width/opacity) fails at render ("Cannot convert a color ...
+// to a numeric value").
+const DEFAULT_CHANNEL_RANGES = {
+  color: "palette",
+  fill: "palette",
+  stroke: "palette",
+  size: [2, 20],
+  strokeWidth: [1, 6],
+  opacity: [0.3, 1]
+}
 const DEFAULT_RANGE = [
   "#22A7F0",
   "#3FA6DA",
@@ -269,8 +281,11 @@ function resolveDomain(
   if (options.domains && options.domains[scaleName]) {
     return { domain: options.domains[scaleName] }
   }
-  // 3. data-referenced domain — legal only for source-table data
-  if (dataKind === "source") {
+  // 3. data-referenced domain — legal only for values data. The
+  //    source-table path parses but fails catalog lookup at render time
+  //    ("Failed to find DataTable" — verified live), so table data always
+  //    goes through the unresolved → MIN/MAX literal-domain flow.
+  if (dataKind === "values") {
     return { domain: { data: dataName, field } }
   }
   return { domain: null, unresolved: true }
@@ -340,12 +355,10 @@ export function compileVegaLite(vlSpec, options = {}) {
     if (dropped.length) {
       return { vega: null, report }
     }
-    if (d.sql || (vlSpec.transform || []).length) {
-      dataKind = "sql"
-      dataEntry = { name: dataName, sql }
-    } else {
-      dataEntry = { name: dataName, source: baseTable || dataName }
-    }
+    // `source`-table entries fail catalog lookup at render on the live
+    // server (verified) — always materialize as a `sql` entry.
+    dataKind = "sql"
+    dataEntry = { name: dataName, sql }
   }
 
   /* ---- scales + mark properties ---------------------------------- */
@@ -402,7 +415,11 @@ export function compileVegaLite(vlSpec, options = {}) {
       channelType(def) === "quantitative" || channelType(def) === "temporal"
     const scaleType =
       sd.type || (isQuant ? DEFAULT_QUANTITATIVE_SCALE : DEFAULT_NOMINAL_SCALE)
-    const range = sd.range || DEFAULT_RANGE
+    const channelRange = DEFAULT_CHANNEL_RANGES[ch]
+    const range =
+      sd.range ||
+      (channelRange === "palette" ? DEFAULT_RANGE : channelRange) ||
+      DEFAULT_RANGE
 
     const { domain, unresolved } = resolveDomain(
       sd,
@@ -453,19 +470,33 @@ export function compileVegaLite(vlSpec, options = {}) {
     markProps.shape = mark === "circle" ? "circle" : "square"
   }
 
-  // server requires `size` on point marks even without a size encoding
-  if (markType === "points" && markProps.size === undefined) {
-    markProps.size = DEFAULT_POINT_SIZE
+  // server requires `size` and `fillColor` on point marks even without
+  // size/color encodings
+  if (markType === "points") {
+    if (markProps.size === undefined) {
+      markProps.size = DEFAULT_POINT_SIZE
+    }
+    if (markProps.fillColor === undefined) {
+      markProps.fillColor = DEFAULT_POINT_COLOR
+    }
+  }
+  // symbol marks size glyphs via width/height (size isn't a symbol prop)
+  if (markType === "symbol" || markType === "legacysymbol") {
+    const sizeProp = markProps.size || DEFAULT_POINT_SIZE
+    delete markProps.size
+    if (markProps.width === undefined) {
+      markProps.width = sizeProp
+    }
+    if (markProps.height === undefined) {
+      markProps.height = sizeProp
+    }
   }
 
   /* ---- marks ------------------------------------------------------ */
-  const hasLonLat = encoding.longitude || encoding.latitude
+  // lonLat format is rejected by the live server ("Unsupported table
+  // format type") — the mercator projection handles lon/lat directly.
   const format =
-    markType === "polys"
-      ? { type: "polys" }
-      : hasLonLat
-      ? { type: "lonLat" }
-      : { type: "rows" }
+    markType === "polys" ? { type: "polys" } : { type: "rows" }
 
   const markEntry = {
     type: markType,
@@ -475,6 +506,16 @@ export function compileVegaLite(vlSpec, options = {}) {
   // `format` is a data-entry property, not a mark property.
   if (format.type !== "rows") {
     dataEntry.format = format.type
+  }
+  // polys marks require x/y field props — they bind the polys-format
+  // vertex streams (verified: missing x/y is a render-time parse error)
+  if (markType === "polys") {
+    if (markProps.x === undefined) {
+      markProps.x = { field: "x" }
+    }
+    if (markProps.y === undefined) {
+      markProps.y = { field: "y" }
+    }
   }
 
   /* ---- projection ------------------------------------------------- */
@@ -566,12 +607,18 @@ export function domainQueries(compiled) {
       (prop && prop.field) ||
       (scale && scale.field)
     if (field && fromSql) {
+      // nominal (ordinal) scales need category lists — MIN/MAX on TEXT
+      // fails ("Aggregate on TEXT is not supported").
+      const nominal = scale && scale.type === "ordinal"
       queries.push({
         scaleName: n.feature,
         field,
-        sql: `SELECT MIN(${quoteIdent(field)}) AS lo, MAX(${quoteIdent(
-          field
-        )}) AS hi FROM (${fromSql}) t`
+        nominal,
+        sql: nominal
+          ? `SELECT DISTINCT ${quoteIdent(field)} AS v FROM (${fromSql}) t LIMIT 500`
+          : `SELECT MIN(${quoteIdent(field)}) AS lo, MAX(${quoteIdent(
+              field
+            )}) AS hi FROM (${fromSql}) t`
       })
     }
   }
