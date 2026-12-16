@@ -87,6 +87,58 @@ describe("example conformance — lane contracts", () => {
   }
 })
 
+describe("examples reference only live tables", () => {
+  // Tables confirmed present on the demo server — every example must
+  // reference one of these (or no table at all for values/url data).
+  const LIVE_TABLES = new Set([
+    "r_rgb_flat",
+    "r_rgb",
+    "r_dem",
+    "heavyai_us_states",
+    "heavyai_countries"
+  ])
+
+  function specTables(spec) {
+    const tables = []
+    const fromRe = /\bfrom\s+["'`]?([A-Za-z_][\w.]*)/gi
+    const scan = d => {
+      if (!d || typeof d !== "object") {
+        return
+      }
+      if (typeof d.source === "string") {
+        tables.push(d.source)
+      }
+      if (typeof d.table === "string") {
+        tables.push(d.table)
+      }
+      if (typeof d.sql === "string") {
+        for (const m of d.sql.matchAll(fromRe)) {
+          tables.push(m[1])
+        }
+      }
+    }
+    if (Array.isArray(spec.data)) {
+      spec.data.forEach(scan)
+    } else {
+      scan(spec.data)
+    }
+    return tables
+  }
+
+  for (const e of vegaChartExamples({ lane: "server" }).concat(
+    vegaChartExamples({ lane: "compiled" })
+  )) {
+    it(`${e.id} only references live tables`, () => {
+      const refs = specTables(e.spec)
+      expect(refs.length, `${e.id} must pull from a table`).to.be.greaterThan(0)
+      for (const t of refs) {
+        expect(LIVE_TABLES.has(t), `${e.id} references missing table "${t}"`)
+          .to.be.true
+      }
+    })
+  }
+})
+
 describe("schema validator (T1)", () => {
   it("accepts a well-formed spec", () => {
     const v = validateSpec(getExample("packed-scatter").spec)

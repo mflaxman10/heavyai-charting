@@ -320,7 +320,9 @@ export function collectFieldRefs(root) {
         const sql = node.value || ""
         const from = tableFromSql(sql)
         if (from) {
-          // identifier words that aren't keywords and aren't the FROM target
+          // identifier words that aren't keywords, aren't the FROM
+          // target, and aren't SELECT aliases defined in this statement
+          const aliases = new Set(aliasesFromSql(sql))
           const re = /[A-Za-z_][\w.]*/g
           let m
           while ((m = re.exec(sql))) {
@@ -332,11 +334,18 @@ export function collectFieldRefs(root) {
             if (/\bas\s*$/i.test(before)) {
               continue // alias definition, not a column
             }
+            if (/\)\s*$/i.test(before) || /\bas\s*\)\s*$/i.test(before)) {
+              continue // derived-table alias: FROM (subquery) t
+            }
             if (SQL_NON_FIELDS.has(word.toLowerCase())) {
               continue
             }
             // skip function names (word immediately followed by '(')
             if (sql[m.index + word.length] === "(") {
+              continue
+            }
+            // a later reference to an alias defined above (GROUP BY xy)
+            if (aliases.has(word)) {
               continue
             }
             push(

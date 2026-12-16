@@ -5,6 +5,9 @@
  * Lane 2 — Vega-Lite examples that compile to the server path.
  * Every spec must produce a compilable vega via compileVegaLite; the
  * conformance spec enforces it. `requiresTable` names the source table.
+ *
+ * All examples target the live demo schema (r_rgb_flat x/y/band_1..3,
+ * heavyai_us_states) so they compile and render against the real server.
  */
 
 export const scatter = {
@@ -14,14 +17,14 @@ export const scatter = {
   title: "VL scatter (compiled)",
   description:
     "The simplest compiled spec — point mark, x/y quantitative encodings, source-table domains.",
-  requiresTable: "flights (lon, lat)",
+  requiresTable: "r_rgb_flat (x, y)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "point",
-    data: { source: "flights" },
+    data: { source: "r_rgb_flat" },
     encoding: {
-      x: { field: "lon", type: "quantitative" },
-      y: { field: "lat", type: "quantitative" }
+      x: { field: "x", type: "quantitative" },
+      y: { field: "y", type: "quantitative" }
     }
   }
 }
@@ -32,17 +35,17 @@ export const coloredScatter = {
   category: "scatter",
   title: "Color + size encodings",
   description:
-    "Nominal color → ordinal scale, quantitative size → quantize. Watch the generated dialect spec alongside the VL source.",
-  requiresTable: "flights (lon, lat, carrier, depdelay)",
+    "Band color → quantize scale, band size → quantize. Watch the generated dialect spec alongside the VL source.",
+  requiresTable: "r_rgb_flat (x, y, band_1, band_2)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "point",
-    data: { source: "flights" },
+    data: { source: "r_rgb_flat" },
     encoding: {
-      x: { field: "lon", type: "quantitative" },
-      y: { field: "lat", type: "quantitative" },
-      color: { field: "carrier", type: "nominal" },
-      size: { field: "depdelay", type: "quantitative" }
+      x: { field: "x", type: "quantitative" },
+      y: { field: "y", type: "quantitative" },
+      color: { field: "band_1", type: "quantitative" },
+      size: { field: "band_2", type: "quantitative" }
     }
   }
 }
@@ -53,18 +56,18 @@ export const geoSymbolMap = {
   category: "geo",
   title: "Symbol map",
   description:
-    "Longitude/latitude channels → lonLat format + mercator. Square marks on a basemap.",
-  requiresTable: "cities (lon, lat, population)",
+    "Longitude/latitude channels → lonLat format + mercator. Square marks over the raster pixel extent.",
+  requiresTable: "r_rgb_flat (x, y, band_1)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "square",
     projection: { type: "mercator" },
-    data: { source: "cities" },
+    data: { source: "r_rgb_flat" },
     encoding: {
-      longitude: { field: "lon" },
-      latitude: { field: "lat" },
-      size: { field: "population", type: "quantitative" },
-      color: { field: "population", type: "quantitative" }
+      longitude: { field: "x" },
+      latitude: { field: "y" },
+      size: { field: "band_1", type: "quantitative" },
+      color: { field: "band_1", type: "quantitative" }
     }
   }
 }
@@ -76,50 +79,46 @@ export const filteredAggregate = {
   title: "Filter + aggregate pushdown",
   description:
     "VL transforms become SQL — filter → WHERE, aggregate → GROUP BY. Open the compiled spec to see the generated query.",
-  requiresTable: "flights (carrier, depdelay)",
+  requiresTable: "r_rgb_flat (band_1, band_2, band_3)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "point",
-    data: { source: "flights" },
+    data: { source: "r_rgb_flat" },
     transform: [
-      { filter: { field: "depdelay", gt: 30 } },
+      { filter: { field: "band_1", gt: 100 } },
       {
         aggregate: [
-          { op: "mean", field: "depdelay", as: "avg_delay" },
+          { op: "mean", field: "band_2", as: "avg_band" },
           { op: "count", as: "n" }
         ],
-        groupby: ["carrier"]
+        groupby: ["band_3"]
       }
     ],
     encoding: {
-      x: { field: "carrier", type: "nominal" },
-      y: { field: "avg_delay", type: "quantitative" },
+      x: { field: "band_3", type: "quantitative" },
+      y: { field: "avg_band", type: "quantitative" },
       size: { field: "n", type: "quantitative" }
     }
   }
 }
 
-export const timeExtract = {
-  id: "vl-time-extract",
+export const sampleLimit = {
+  id: "vl-sample",
   lane: "compiled",
   category: "transforms",
-  title: "timeUnit → EXTRACT",
+  title: "sample → LIMIT",
   description:
-    "Temporal binning pushed to EXTRACT — hour-of-day delays as a line mark.",
-  requiresTable: "flights (dep_timestamp, depdelay)",
+    "The sample transform pushes a LIMIT into the generated query — a quick look at a big table without fetching it all.",
+  requiresTable: "r_rgb_flat (x, y, band_1)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
-    mark: "line",
-    data: { source: "flights" },
-    transform: [
-      {
-        aggregate: [{ op: "mean", field: "depdelay", as: "avg_delay" }],
-        groupby: ["hour_of_day"]
-      }
-    ],
+    mark: "point",
+    data: { source: "r_rgb_flat" },
+    transform: [{ sample: 2000 }],
     encoding: {
-      x: { field: "hour_of_day", type: "quantitative" },
-      y: { field: "avg_delay", type: "quantitative" }
+      x: { field: "x", type: "quantitative" },
+      y: { field: "y", type: "quantitative" },
+      color: { field: "band_1", type: "quantitative" }
     }
   }
 }
@@ -128,16 +127,23 @@ export const lineChart = {
   id: "vl-line",
   lane: "compiled",
   category: "lines",
-  title: "Line chart",
-  description: "Line mark over a timeseries — strokeColor for single-series.",
-  requiresTable: "metrics (ts, value)",
+  title: "Band profile line",
+  description:
+    "Line mark over an aggregate — mean band_2 per band_1 value, pushed down as GROUP BY.",
+  requiresTable: "r_rgb_flat (band_1, band_2)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "line",
-    data: { source: "metrics" },
+    data: { source: "r_rgb_flat" },
+    transform: [
+      {
+        aggregate: [{ op: "mean", field: "band_2", as: "avg_b2" }],
+        groupby: ["band_1"]
+      }
+    ],
     encoding: {
-      x: { field: "ts", type: "temporal" },
-      y: { field: "value", type: "quantitative" }
+      x: { field: "band_1", type: "quantitative" },
+      y: { field: "avg_b2", type: "quantitative" }
     }
   }
 }
@@ -148,15 +154,15 @@ export const geoChoroplethVl = {
   category: "geo",
   title: "VL choropleth",
   description:
-    "geoshape mark → polys + mercator + polys format. Quantize color over a measure.",
-  requiresTable: "counties (heavyai_geo, pop)",
+    "geoshape mark → polys + mercator + polys format. Nominal name → ordinal color per state.",
+  requiresTable: "heavyai_us_states (polygon geometry, name)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "geoshape",
     projection: { type: "mercator" },
-    data: { source: "counties" },
+    data: { source: "heavyai_us_states" },
     encoding: {
-      color: { field: "pop", type: "quantitative" }
+      color: { field: "name", type: "nominal" }
     }
   }
 }
@@ -166,7 +172,7 @@ export const VL_EXAMPLES = [
   coloredScatter,
   geoSymbolMap,
   filteredAggregate,
-  timeExtract,
+  sampleLimit,
   lineChart,
   geoChoroplethVl
 ]

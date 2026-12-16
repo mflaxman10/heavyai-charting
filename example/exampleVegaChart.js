@@ -50,22 +50,32 @@ dc.enableVegaChart(true)
 // live table/column catalog for the editor's pull-downs + type-ahead.
 // ?mockcatalog — canned catalog for offline dev (no heavydb needed).
 const MOCK_CATALOG = {
-  tables: () => Promise.resolve(["r_rgb_flat", "heavyai_us_states"]),
+  tables: () =>
+    Promise.resolve([
+      "r_rgb_flat",
+      "r_rgb",
+      "r_dem",
+      "heavyai_us_states",
+      "heavyai_countries"
+    ]),
   fields: t =>
     Promise.resolve(
       t === "r_rgb_flat"
         ? [
+            { name: "rowid", type: "BIGINT" },
             { name: "x", type: "DOUBLE" },
             { name: "y", type: "DOUBLE" },
             { name: "band_1", type: "SMALLINT" },
             { name: "band_2", type: "SMALLINT" },
             { name: "band_3", type: "SMALLINT" }
           ]
-        : [
-            { name: "rowid", type: "BIGINT" },
-            { name: "name", type: "TEXT" },
-            { name: "heavyai_us_states_geom", type: "GEOMETRY" }
-          ]
+        : t === "r_dem" || t === "r_rgb"
+          ? [{ name: "raster", type: "RASTER" }]
+          : [
+              { name: "rowid", type: "BIGINT" },
+              { name: "name", type: "TEXT" },
+              { name: `${t}_geom`, type: "GEOMETRY" }
+            ]
     )
 }
 const catalog = /mockcatalog/.test(location.search)
