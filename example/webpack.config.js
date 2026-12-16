@@ -24,6 +24,7 @@ module.exports = {
     rastermesh: path.resolve(__dirname, "./exampleRasterMesh.js"),
     crosssection: path.resolve(__dirname, "./exampleCrossSection.js"),
     linecrosssection: path.resolve(__dirname, "./exampleLineCrossSection.js"),
+    vegachart: path.resolve(__dirname, "./exampleVegaChart.js"),
     exampleD3ComboChartCrossfilter: path.resolve(
       __dirname,
       "./exampleD3ComboChartCrossfilter.js"
@@ -57,6 +58,7 @@ module.exports = {
           path.resolve(__dirname, "./exampleRasterMesh.js"),
           path.resolve(__dirname, "./exampleCrossSection.js"),
           path.resolve(__dirname, "./exampleLineCrossSection.js"),
+          path.resolve(__dirname, "./exampleVegaChart.js"),
           path.resolve(__dirname, "./exampleD3ComboChartCrossfilter.js")
         ],
         loader: "babel-loader"

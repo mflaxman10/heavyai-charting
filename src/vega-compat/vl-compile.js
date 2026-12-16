@@ -50,6 +50,7 @@ const VL_SHAPE_TO_SYMBOL = {
   "triangle-left": "triangle-left"
 }
 
+const DEFAULT_POINT_SIZE = 6
 const DEFAULT_QUANTITATIVE_SCALE = "quantize"
 const DEFAULT_NOMINAL_SCALE = "ordinal"
 const DEFAULT_RANGE = [
@@ -450,6 +451,11 @@ export function compileVegaLite(vlSpec, options = {}) {
     }
   } else if (mark === "circle" || mark === "square") {
     markProps.shape = mark === "circle" ? "circle" : "square"
+  }
+
+  // server requires `size` on point marks even without a size encoding
+  if (markType === "points" && markProps.size === undefined) {
+    markProps.size = DEFAULT_POINT_SIZE
   }
 
   /* ---- marks ------------------------------------------------------ */
