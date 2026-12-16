@@ -121,6 +121,171 @@ let chart = null
 let currentExample = null
 let specEditor = null
 
+// ---------------------------------------------------------------------------
+// Basemap underlay (Immerse-style picker). The server renders marks with a
+// transparent background, so a slippy-map tile layer can sit under the PNG.
+// Keyless tile providers only.
+const BASEMAPS = {
+  none: null,
+  satellite: {
+    label: "Satellite",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    maxZ: 18,
+    attr: "Esri, Maxar, Earthstar Geographics"
+  },
+  streets: {
+    label: "Streets",
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    maxZ: 19,
+    attr: "© OpenStreetMap contributors"
+  },
+  light: {
+    label: "Light",
+    url: "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+    maxZ: 20,
+    attr: "© OpenStreetMap contributors © CARTO"
+  },
+  dark: {
+    label: "Dark",
+    url: "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
+    maxZ: 20,
+    attr: "© OpenStreetMap contributors © CARTO"
+  }
+}
+let basemapChoice = "none"
+
+const MERC_R = 6378137
+const MERC_C = 2 * Math.PI * MERC_R
+const DEG = 180 / Math.PI
+const mercToLon = m => (m / MERC_R) * DEG
+const mercToLat = m => (2 * Math.atan(Math.exp(m / MERC_R)) - Math.PI / 2) * DEG
+
+/**
+ * Geo extent of the rendered canvas, {lonMin,latMin,lonMax,latMax} degrees,
+ * or null for non-geo specs. Conventions verified on the live server:
+ *  - projections[].bounds are lon/lat DEGREES
+ *  - x/y scale domains are either lon/lat degrees or conv_4326_900913
+ *    METERS — told apart by magnitude.
+ * Assumes the plot area is the full canvas (no axes/margins), which is the
+ * convention every gallery spec follows.
+ */
+function specGeoExtent(spec) {
+  if (!spec) {return null}
+  const p = (spec.projections || []).find(p => p.bounds && p.bounds.x)
+  if (p) {
+    return {
+      lonMin: p.bounds.x[0], lonMax: p.bounds.x[1],
+      latMin: p.bounds.y[0], latMax: p.bounds.y[1]
+    }
+  }
+  const scales = spec.scales || []
+  const sx = scales.find(s => s.name === "x") || scales.find(s => s.range === "width")
+  const sy = scales.find(s => s.name === "y") || scales.find(s => s.range === "height")
+  if (!sx || !sy || !Array.isArray(sx.domain) || !Array.isArray(sy.domain)) {
+    return null
+  }
+  let [x0, x1] = sx.domain
+  let [y0, y1] = sy.domain
+  if (Math.max(Math.abs(x0), Math.abs(x1), Math.abs(y0), Math.abs(y1)) > 400) {
+    [x0, x1] = [mercToLon(x0), mercToLon(x1)]
+    ;[y0, y1] = [mercToLat(y0), mercToLat(y1)]
+  }
+  if (!(x1 > x0 && y1 > y0)) {return null}
+  return { lonMin: x0, lonMax: x1, latMin: y0, latMax: y1 }
+}
+
+/** Basemap canvas sized WxH covering ext, tiles drawn at sub-pixel offsets. */
+function buildBasemap(ext, w, h, style) {
+  // zoom: tile resolution ≈ canvas resolution
+  const spanMx = ((ext.lonMax - ext.lonMin) / 360) * MERC_C
+  const z = Math.max(
+    0,
+    Math.min(style.maxZ, Math.round(Math.log2((MERC_C / 256) / (spanMx / w))))
+  )
+  const N = 256 * 2 ** z
+  const px = lon => ((lon + 180) / 360) * N
+  const py = lat => {
+    const s = Math.sin((lat * Math.PI) / 180)
+    return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * N
+  }
+  const px0 = px(ext.lonMin)
+  const px1 = px(ext.lonMax)
+  const py0 = py(ext.latMax) // canvas top = north
+  const py1 = py(ext.latMin)
+  const tx0 = Math.floor(px0 / 256)
+  const tx1 = Math.floor(px1 / 256)
+  const ty0 = Math.floor(py0 / 256)
+  const ty1 = Math.floor(py1 / 256)
+  if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 256) {
+    return Promise.resolve(null)
+  }
+  const sx = w / (px1 - px0)
+  const sy = h / (py1 - py0)
+  const canvas = document.createElement("canvas")
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext("2d")
+  const jobs = []
+  for (let tx = tx0; tx <= tx1; tx++) {
+    for (let ty = ty0; ty <= ty1; ty++) {
+      jobs.push(
+        new Promise(res => {
+          const img = new Image()
+          img.crossOrigin = "anonymous"
+          img.onload = () => {
+            ctx.drawImage(
+              img,
+              (tx * 256 - px0) * sx,
+              (ty * 256 - py0) * sy,
+              256 * sx,
+              256 * sy
+            )
+            res()
+          }
+          img.onerror = () => res()
+          img.src = style.url
+            .replace("{z}", z)
+            .replace("{x}", tx)
+            .replace("{y}", ty)
+        })
+      )
+    }
+  }
+  return Promise.all(jobs).then(() => canvas)
+}
+
+/** Composite basemap under the last server-rendered PNG. */
+function applyBasemap() {
+  const chartEl = document.getElementById("chart")
+  const img = chartEl.querySelector("img.vega-chart-image")
+  const style = BASEMAPS[basemapChoice]
+  const attr = document.getElementById("basemapAttr")
+  if (!img || !style) {
+    attr.hidden = true
+    return
+  }
+  const rendered = chart && chart.lastRenderedSpec()
+  const ext =
+    specGeoExtent(rendered && JSON.parse(rendered)) ||
+    (currentExample && currentExample.geoExtent)
+  if (!ext) {
+    attr.hidden = true
+    document.getElementById("prompt").textContent =
+      "basemap skipped — spec has no geo extent (needs projections bounds or x/y scale domains)"
+    return
+  }
+  const w = img.width
+  const h = img.height
+  buildBasemap(ext, w, h, style).then(base => {
+    if (!base || !img.isConnected) {return}
+    base.className = "basemap-composite"
+    base.getContext("2d").drawImage(img, 0, 0, w, h)
+    img.replaceWith(base)
+    attr.textContent = style.attr
+    attr.hidden = false
+  })
+}
+
 function el(tag, cls, text) {
   const n = document.createElement(tag)
   if (cls) {n.className = cls}
@@ -279,6 +444,7 @@ function renderCurrent() {
     .renderAsync()
     .then(() => {
       showReport(reportText(currentExample || { title: "custom" }, chart.compatReport() || {}))
+      applyBasemap()
     })
     .catch(err => {
       showReport("render error: " + (err && err.message ? err.message : err))
@@ -383,4 +549,29 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("renderBtn").onclick = renderCurrent
   document.getElementById("liveBtn").onclick = loadCustomLive
   document.getElementById("vlBtn").onclick = loadVlLive
+
+  // Immerse-style basemap picker: corner button → style flyout. Re-applies
+  // to the current render without a round-trip.
+  const bmBtn = document.getElementById("basemapBtn")
+  const bmMenu = document.getElementById("basemapMenu")
+  Object.keys(BASEMAPS).forEach(k => {
+    const b = el("button", k === basemapChoice ? "sel" : "", BASEMAPS[k] ? BASEMAPS[k].label : "None")
+    b.dataset.bm = k
+    b.onclick = () => {
+      basemapChoice = k
+      bmBtn.textContent = "Basemap: " + (BASEMAPS[k] ? BASEMAPS[k].label : "none")
+      bmMenu.querySelectorAll("button").forEach(x =>
+        x.classList.toggle("sel", x.dataset.bm === k)
+      )
+      bmMenu.hidden = true
+      // re-render so the composite rebuilds from a clean PNG
+      renderCurrent()
+    }
+    bmMenu.appendChild(b)
+  })
+  bmBtn.onclick = e => {
+    e.stopPropagation()
+    bmMenu.hidden = !bmMenu.hidden
+  }
+  document.addEventListener("click", () => { bmMenu.hidden = true })
 })

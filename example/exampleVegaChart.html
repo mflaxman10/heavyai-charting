@@ -54,8 +54,27 @@
     #report { background: #1a1a2e; color: #9fe8a0; font-family: monospace;
               font-size: 11px; padding: 8px; white-space: pre-wrap;
               max-height: 220px; overflow: auto; margin-top: 8px; }
-    #chart { margin-top: 10px; background: #fff; border: 1px solid #ddd;
-             min-height: 200px; }
+    #chartWrap { margin-top: 10px; position: relative; }
+    #chart { background: #fff; border: 1px solid #ddd; min-height: 200px; }
+    #chart img.vega-chart-image, #chart canvas.basemap-composite { display: block; }
+    /* Immerse-style basemap picker — small button over the map corner */
+    #basemapCtl { position: absolute; top: 8px; right: 8px; z-index: 5;
+                  font-size: 11px; }
+    #basemapBtn { margin: 0; padding: 3px 8px; font-size: 11px;
+                  background: rgba(255,255,255,.92); border: 1px solid #bbb;
+                  border-radius: 3px; }
+    #basemapBtn:hover { border-color: #45b1e8; }
+    #basemapMenu { position: absolute; right: 0; top: 24px; background: #fff;
+                   border: 1px solid #ccc; border-radius: 3px;
+                   box-shadow: 0 2px 8px rgba(0,0,0,.25); min-width: 110px; }
+    #basemapMenu button { display: block; width: 100%; margin: 0; padding: 4px 10px;
+                          font-size: 11px; text-align: left; border: none;
+                          background: #fff; }
+    #basemapMenu button:hover { background: #eef5fa; }
+    #basemapMenu button.sel { font-weight: bold; color: #0a7d2c; }
+    #basemapAttr { position: absolute; bottom: 2px; right: 6px; z-index: 5;
+                   font-size: 9px; color: #666; background: rgba(255,255,255,.7);
+                   padding: 0 3px; }
     button { margin-top: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
     button:disabled { opacity: .45; cursor: not-allowed; }
     #prompt { color: #c0392b; font-size: 12px; margin-top: 6px;
@@ -78,7 +97,14 @@
       </div>
       <div id="report"></div>
       <div id="prompt"></div>
-      <div id="chart"></div>
+      <div id="chartWrap">
+        <div id="chart"></div>
+        <div id="basemapCtl">
+          <button id="basemapBtn" title="Basemap">Basemap: none</button>
+          <div id="basemapMenu" hidden></div>
+        </div>
+        <div id="basemapAttr" hidden></div>
+      </div>
     </div>
   </div>
   <script src="assets/vegachart.bundle.js"></script>

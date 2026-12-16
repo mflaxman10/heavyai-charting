@@ -50,6 +50,7 @@ export default function vegaChart(parent, chartGroup) {
   let _domains = {}
   let _table = null
   let _compatReport = null
+  let _lastSpecJson = null
 
   _chart.con = function(_) {
     if (!arguments.length) {
@@ -111,6 +112,15 @@ export default function vegaChart(parent, chartGroup) {
   /** The compat report from the most recent render attempt. */
   _chart.compatReport = function() {
     return _compatReport
+  }
+
+  /**
+   * The spec JSON actually sent to render_vega on the last successful
+   * render call (compiled + domain-filled for vega-lite specs). Null
+   * when the last render took the client-side path.
+   */
+  _chart.lastRenderedSpec = function() {
+    return _lastSpecJson
   }
 
   function specDimension(getter, fallback) {
@@ -195,6 +205,7 @@ export default function vegaChart(parent, chartGroup) {
           })
           return
         }
+        _lastSpecJson = specJson
         if (!_con || !_con.renderVegaAsync) {
           callback(
             new Error(

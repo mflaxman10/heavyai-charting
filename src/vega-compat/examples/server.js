@@ -130,6 +130,13 @@ export const symbolHeatmap = {
   description:
     "Square symbol marks over packed xy bins — the Immerse heatmap. Bin bounds are mercator METERS (conv_4326_900913 output), not degrees.",
   requiresTable: "r_rgb_flat (x, y)",
+  // packed xc/yc pixel bins carry no scale domains — the page's basemap
+  // picker uses this hint (lon/lat degrees, = X_MERC/Y_MERC converted) to
+  // georeference the canvas.
+  geoExtent: {
+    lonMin: -83.225318, lonMax: -83.222623,
+    latMin: 39.816760, latMax: 39.818899
+  },
   spec: {
     width: W,
     height: H,
