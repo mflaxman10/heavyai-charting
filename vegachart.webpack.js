@@ -12,7 +12,8 @@ module.exports = {
   output: {
     path: path.resolve(__dirname, "example/assets"),
     publicPath: "/assets/",
-    filename: "[name].bundle.js"
+    filename: "[name].bundle.js",
+    assetModuleFilename: "[name][ext]"
   },
   resolveLoader: {
     modules: [path.resolve(__dirname, "node_modules"), "node_modules"]
@@ -35,7 +36,8 @@ module.exports = {
         loader: "babel-loader"
       },
       { test: /\.css$/, use: ["style-loader", "css-loader"] },
-      { test: /\.scss$/, use: ["style-loader", "css-loader", "sass-loader"] }
+      { test: /\.scss$/, use: ["style-loader", "css-loader", "sass-loader"] },
+      { test: /\.ttf$/, type: "asset/resource" }
     ]
   }
 }

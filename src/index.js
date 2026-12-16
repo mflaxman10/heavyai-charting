@@ -86,6 +86,7 @@ export {
   exampleCategories
 } from "./vega-compat/examples"
 export { enableVegaChart, isVegaChartEnabled } from "./constants/feature-flags"
+export { createSpecEditor, monaco } from "./vega-compat/editor/spec-editor"
 
 export { default as legendContinuous } from "./chart-addons/legend-continuous"
 export { default as legend } from "./chart-addons/legend"

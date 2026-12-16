@@ -14,7 +14,7 @@
     }
     window.__errs = []
     window.addEventListener("error", e =>
-      window.__errs.push(e.message + " @" + (e.filename||"").split("/").pop() + ":" + e.lineno))
+      window.__errs.push((e.error && e.error.stack || e.message) + " @" + (e.filename||"").split("/").pop() + ":" + e.lineno))
     window.addEventListener("unhandledrejection", e =>
       window.__errs.push("rejection: " + (e.reason && e.reason.message || e.reason)))
   </script>
@@ -29,6 +29,13 @@
     .lane-count { font-size: 11px; color: #888; font-weight: normal; }
     .lane-blurb { font-size: 11px; color: #666; margin: 2px 0 6px; }
     .cat-head { font-size: 11px; text-transform: uppercase; color: #888; margin-top: 8px; }
+    .lane-search { width: 120px; font-size: 11px; padding: 2px 6px;
+                   border: 1px solid #ccc; border-radius: 3px; }
+    .cat-btns { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+    .cat-btn { margin: 0 !important; padding: 2px 8px !important;
+               font-size: 10px !important; border: 1px solid #bbb;
+               border-radius: 10px; background: #fff; cursor: pointer; }
+    .cat-btn.active { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
     .card { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 8px;
             margin: 6px 0; cursor: pointer; }
     .card:hover { border-color: #45b1e8; }
@@ -42,14 +49,17 @@
     .badge-client { background: #7c4dff; }
     #panel { flex: 1; }
     #status { font-size: 12px; color: #444; margin-bottom: 6px; }
-    #spec { width: 100%; height: 320px; font-family: monospace; font-size: 12px;
-            box-sizing: border-box; }
+    #editor { width: 100%; height: 340px; border: 1px solid #ddd;
+              box-sizing: border-box; }
     #report { background: #1a1a2e; color: #9fe8a0; font-family: monospace;
               font-size: 11px; padding: 8px; white-space: pre-wrap;
               max-height: 220px; overflow: auto; margin-top: 8px; }
     #chart { margin-top: 10px; background: #fff; border: 1px solid #ddd;
              min-height: 200px; }
     button { margin-top: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #prompt { color: #c0392b; font-size: 12px; margin-top: 6px;
+              font-family: sans-serif; }
     .vega-chart-compat { color: #a33; font-size: 12px; }
   </style>
 </head>
@@ -60,13 +70,14 @@
     <div id="gallery"></div>
     <div id="panel">
       <div id="status">Pick an example, edit the spec, hit Render.</div>
-      <textarea id="spec" spellcheck="false"></textarea>
+      <div id="editor"></div>
       <div>
         <button id="renderBtn">Render</button>
         <button id="liveBtn">Load live dialect spec</button>
         <button id="vlBtn">Load VL spec (auto-domains)</button>
       </div>
       <div id="report"></div>
+      <div id="prompt"></div>
       <div id="chart"></div>
     </div>
   </div>
