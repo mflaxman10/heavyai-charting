@@ -139,17 +139,21 @@ const BASEMAPS = {
     maxZ: 19,
     attr: "© OpenStreetMap contributors"
   },
+  // CARTO's free raster tiles went key-required (burns "API KEY REQUIRED"
+  // into every tile); Esri's canvas basemaps are the keyless equivalent.
+  // Coverage tops out ~z15 — past that the server returns "Map data not
+  // yet available" placeholder tiles, so maxZ must stay low.
   light: {
     label: "Light",
-    url: "https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
-    maxZ: 20,
-    attr: "© OpenStreetMap contributors © CARTO"
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    maxZ: 15,
+    attr: "Esri, HERE, Garmin, © OpenStreetMap contributors"
   },
   dark: {
     label: "Dark",
-    url: "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
-    maxZ: 20,
-    attr: "© OpenStreetMap contributors © CARTO"
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    maxZ: 15,
+    attr: "Esri, HERE, Garmin, © OpenStreetMap contributors"
   }
 }
 let basemapChoice = "none"
