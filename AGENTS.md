@@ -5,6 +5,8 @@
 - **Bridge**: `/tmp/vega_bridge.py` on localhost:8799 — statics + `POST /query` +
   `POST /render` → pyheavydb thrift at 127.0.0.1:16310.
   `POST /render` body: `{"vega": "<spec JSON string>"}` (string, not object).
+  Binds IPv4 only — node resolves `localhost`→`::1` first, so use
+  `http://127.0.0.1:8799` from node.
 - **SSH forward**: `ssh -i ~/.ssh/maraathi_rsa -p 2234 -N -L 16310:localhost:16310 mike@64.62.168.194`
 - **DB**: `heavyai` / `admin` / `HyperInteractive`.
 - **Server container on maraathi**: `pr1128-srv` (docker), ports 16310/16311/16312,
@@ -16,9 +18,12 @@
   reconnects, but sweep results after a FAIL may be collateral.
 - **Host flaps under load**: sshd-starvation signature = TCP accepts :2234,
   no banner. Established tunnels don't heal — restart forwards after recovery.
-- **Live-render sweep**: `NODE_PATH=<repo>/node_modules node -r @babel/register
-  /tmp/render_check.js` — posts every gallery spec (dialect + compiled VL with
-  resolved domains) to bridge `/render`.
+- **Live-render sweep**: `npm run render-check` (`scripts/render-check.js`) —
+  posts every gallery spec (dialect + compiled VL with resolved domains) to
+  bridge `/render`. Preflight voids the run if bridge/server/tables are down
+  (exit 2); a render that crashes heavydb is reported SERVER-CRASH and the
+  rest BLOCKED. Flags: `--only id,id`, `--save <dir>` writes PNGs,
+  `BRIDGE=` env overrides the endpoint.
 
 ## Live tables on the demo server (verified via information_schema)
 
@@ -99,5 +104,5 @@ All learned from live error messages — treat as ground truth over docs/code:
 - Demo bundle: `npx webpack --config ./vegachart.webpack.js`
   (`npm run build:example` is broken repo-wide — `script-loader` not in deps,
   pre-existing, unrelated).
-- Live sweep: `NODE_PATH=$PWD/node_modules node -r @babel/register /tmp/render_check.js`
-  (bridge + tunnel + pr1128-srv must be up).
+- Live sweep: `npm run render-check` (bridge + tunnel + pr1128-srv must be
+  up; see "Demo infrastructure" above).
