@@ -378,7 +378,9 @@ export function compileVegaLite(vlSpec, options = {}) {
   const markPropName = {
     x: "x",
     y: "y",
-    color: mark === "geoshape" || mark === "line" ? "strokeColor" : "fillColor",
+    // polys fills bind through fillColor (a strokeColor-only choropleth
+    // draws colored outlines over a transparent fill — verified live)
+    color: mark === "line" ? "strokeColor" : "fillColor",
     fill: "fillColor",
     stroke: "strokeColor",
     strokeWidth: "strokeWidth",
@@ -526,7 +528,9 @@ export function compileVegaLite(vlSpec, options = {}) {
       type: "mercator",
       bounds: projDef.extent || { x: [-180, 180], y: [-85, 85] }
     })
-    markEntry.projection = "merc"
+    // projections bind via mark.transform.projection — a top-level
+    // `projection` prop on the mark parses but is silently ignored
+    markEntry.transform = { projection: "merc" }
   }
 
   const vega = {

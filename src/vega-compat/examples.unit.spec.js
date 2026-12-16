@@ -338,6 +338,22 @@ describe("server-verified render constraints (maraathi, 2026-12)", () => {
     }
   })
 
+  it("projections bind via mark.transform, never mark.projection", () => {
+    // mark-level `projection` parses but is silently ignored — data
+    // renders unprojected (tiny speck). transform.projection only
+    // affects polys marks; points/symbol must use scale-bound x/y.
+    for (const { id, spec } of ALL) {
+      for (const [path, type, , mark] of iterMarks(spec)) {
+        expect(mark.projection, `${id}${path}/projection`).to.be.undefined
+        if (type !== "polys" && mark.transform && mark.transform.projection) {
+          expect.unreachable(
+            `${id}${path}: transform.projection on a ${type} mark draws nothing`
+          )
+        }
+      }
+    }
+  })
+
   it("no compiled spec emits a null domain (server rejects non-object/array)", () => {
     for (const { id, spec } of COMPILED) {
       for (const s of (spec && spec.scales) || []) {

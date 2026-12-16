@@ -24,7 +24,8 @@ export const scatter = {
     data: { source: "r_rgb_flat" },
     encoding: {
       x: { field: "x", type: "quantitative" },
-      y: { field: "y", type: "quantitative" }
+      y: { field: "y", type: "quantitative" },
+      size: { value: 2 }
     }
   }
 }
@@ -56,16 +57,17 @@ export const geoSymbolMap = {
   category: "geo",
   title: "Symbol map",
   description:
-    "Longitude/latitude channels → lonLat format + mercator. Square marks over the raster pixel extent.",
+    "The raster tile as band-colored square symbols — the geo point-map idiom.",
   requiresTable: "r_rgb_flat (x, y, band_1)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "square",
-    projection: { type: "mercator" },
+    // No projection — transform.projection only affects polys marks;
+    // symbol/points need scale-bound x/y over the degree extent.
     data: { source: "r_rgb_flat" },
     encoding: {
-      longitude: { field: "x" },
-      latitude: { field: "y" },
+      x: { field: "x", type: "quantitative" },
+      y: { field: "y", type: "quantitative" },
       size: { field: "band_1", type: "quantitative" },
       color: { field: "band_1", type: "quantitative" }
     }
@@ -97,6 +99,7 @@ export const filteredAggregate = {
     encoding: {
       x: { field: "band_3", type: "quantitative" },
       y: { field: "avg_band", type: "quantitative" },
+      color: { field: "band_3", type: "quantitative" },
       size: { field: "n", type: "quantitative" }
     }
   }
@@ -129,18 +132,21 @@ export const countryScatter = {
   category: "point clouds",
   title: "Country GDP vs population",
   description:
-    "Point marks over heavyai_countries — population vs GDP, colored by population.",
+    "The classic Gapminder chart — log population vs log GDP per country, colored by population.",
   requiresTable: "heavyai_countries (POP_EST, GDP_MD)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "point",
     // Explicit columns — `SELECT *` would pull `geom` into the vertex
     // buffer and the server rejects the layout.
-    data: { sql: "SELECT POP_EST, GDP_MD FROM heavyai_countries" },
+    data: {
+      sql:
+        "SELECT LOG10(POP_EST) AS lpop, LOG10(GDP_MD) AS lgdp FROM heavyai_countries WHERE GDP_MD > 0 AND POP_EST > 0"
+    },
     encoding: {
-      x: { field: "POP_EST", type: "quantitative" },
-      y: { field: "GDP_MD", type: "quantitative" },
-      color: { field: "POP_EST", type: "quantitative" }
+      x: { field: "lpop", type: "quantitative" },
+      y: { field: "lgdp", type: "quantitative" },
+      color: { field: "lpop", type: "quantitative" }
     }
   }
 }
@@ -151,15 +157,19 @@ export const geoChoroplethVl = {
   category: "geo",
   title: "VL choropleth",
   description:
-    "geoshape mark → polys + mercator + polys format. Nominal name → ordinal color per state.",
-  requiresTable: "heavyai_us_states (polygon geometry, name)",
+    "geoshape mark → polys + mercator + polys format, colored by log population (raw POP_EST puts ~240/241 countries in one bin). heavyai_us_states polys render zero pixels on this build — use countries.",
+  requiresTable: "heavyai_countries (POP_EST, geom)",
   spec: {
     $schema: "https://vega.github.io/schema/vega-lite/v5.json",
     mark: "geoshape",
     projection: { type: "mercator" },
-    data: { source: "heavyai_us_states" },
+    // Explicit columns keep geom out of the mark data; the polys format
+    // needs it though — so select geom + the color field only.
+    data: {
+      sql: "SELECT geom, LOG10(POP_EST + 1) AS pop FROM heavyai_countries"
+    },
     encoding: {
-      color: { field: "name", type: "nominal" }
+      color: { field: "pop", type: "quantitative" }
     }
   }
 }

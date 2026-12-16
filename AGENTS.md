@@ -63,6 +63,27 @@ All learned from live error messages — treat as ground truth over docs/code:
   explicit columns; `SELECT *` is fine only for `polys` marks.
 - **Scale ranges are channel-typed**: a color palette bound to
   size/width/opacity → "Cannot convert a color … to a numeric value".
+- **`mark.projection` is silently ignored** — projections bind via
+  `mark.transform.projection`. Without it, polys render in raw degrees
+  (tiny speck at origin).
+- **`transform.projection` only affects `polys` marks** — points/symbol
+  ignore it (draw nothing). For geo point/symbol marks, project in SQL
+  (`conv_4326_900913_x/y`) and scale-bind x/y with meter-domain scales;
+  sharing the meter frame keeps layers pixel-aligned.
+- **polys `x`/`y` props are vertex-stream refs** — `{field:"x"/"y"}`
+  only, never scale-bound (`evalQuantitativeScale` shader fails).
+- **`heavyai_us_states` polys render zero pixels** (table-level issue,
+  literal fillColor too); use `heavyai_countries` for polys.
+- **windbarb color is `strokeColor`**, not `fillColor` (barbs are strokes;
+  fillColor draws black).
+- **`rect_pixel_bin_packed` bounds must be mercator METERS** matching
+  `conv_4326_900913_*` output — degree bounds clamp every row to one bin.
+  `GROUP BY <alias>` on the packed expression can kill the thrift session;
+  use `GROUP BY 1`.
+- **Color strings must be 6-digit hex / named / rgba()** — 3-digit
+  shorthand `"#444"` is rejected.
+- **`IS NULL` predicates are unreliable on this build** (`geom IS NULL`
+  and band `IS NULL` counts return all-true on populated data).
 - Every render **error** kills the shared thrift session; a bad spec can
   **SIGSEGV the server** (exit 11) → `docker restart pr1128-srv` + ~1 min
   warmup. After host flaps, restart ssh forwards — established ones don't heal.

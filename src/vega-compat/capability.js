@@ -210,6 +210,17 @@ function checkDialectSpec(spec, issues, warnings, summary) {
         )
       }
     }
+    // `projection` at mark level parses but is silently ignored —
+    // projections bind via mark.transform.projection (verified live:
+    // mark-level projection leaves data unprojected, tiny corner map)
+    if (m.projection !== undefined) {
+      warn(
+        warnings,
+        `${path}/projection`,
+        m.projection,
+        "mark-level `projection` is ignored — use transform.projection instead"
+      )
+    }
     for (const req of REQUIRED_MARK_PROPS[m.type] || []) {
       if (!m.properties || m.properties[req] === undefined) {
         err(
