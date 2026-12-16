@@ -2,12 +2,21 @@
 
 ## Vega-compat demo infrastructure (maraathi)
 
-- **Bridge**: `/tmp/vega_bridge.py` on localhost:8799 — statics + `POST /query` +
-  `POST /render` → pyheavydb thrift at 127.0.0.1:16310.
+- **Infra runs under launchd — self-healing, no manual restarts**:
+  - `com.heavy.maraathi-tunnel` — ssh `-N -L 16310:localhost:16310`
+    (KeepAlive respawns on exit; ServerAlive kills stale connections in ~45s)
+  - `com.heavy.vega-bridge` — `scripts/vega_bridge.py` under
+    `/tmp/pyh-venv/bin/python` on 127.0.0.1:8799 (KeepAlive respawns)
+  - plists: `scripts/launchagents/`, installed copies in
+    `~/Library/LaunchAgents/`. Logs: `/tmp/maraathi-tunnel.{out,err}`,
+    `/tmp/vega_bridge.log`. Stop/start:
+    `launchctl bootout|bootstrap gui/$(id -u) <plist>`
+- **Bridge**: `scripts/vega_bridge.py` on 127.0.0.1:8799 — statics +
+  `POST /query` + `POST /render` → pyheavydb thrift at 127.0.0.1:16310.
   `POST /render` body: `{"vega": "<spec JSON string>"}` (string, not object).
-  Binds IPv4 only — node resolves `localhost`→`::1` first, so use
-  `http://127.0.0.1:8799` from node.
-- **SSH forward**: `ssh -i ~/.ssh/maraathi_rsa -p 2234 -N -L 16310:localhost:16310 mike@64.62.168.194`
+  Self-heals thrift sessions: lazy connect, drop+reconnect+retry per request
+  (3 attempts). Binds IPv4 only — node resolves `localhost`→`::1` first, so
+  use `http://127.0.0.1:8799` from node.
 - **DB**: `heavyai` / `admin` / `HyperInteractive`.
 - **Server container on maraathi**: `pr1128-srv` (docker), ports 16310/16311/16312,
   data bind-mounted from `/tmp/pr-s3io-data`. Renders via
@@ -17,7 +26,8 @@
   Each render *error* also kills the shared thrift session — the bridge
   reconnects, but sweep results after a FAIL may be collateral.
 - **Host flaps under load**: sshd-starvation signature = TCP accepts :2234,
-  no banner. Established tunnels don't heal — restart forwards after recovery.
+  no banner. The LaunchAgent tunnel now recovers on its own once sshd
+  answers again.
 - **Live-render sweep**: `npm run render-check` (`scripts/render-check.js`) —
   posts every gallery spec (dialect + compiled VL with resolved domains) to
   bridge `/render`. Preflight voids the run if bridge/server/tables are down

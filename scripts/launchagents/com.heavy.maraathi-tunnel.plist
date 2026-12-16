@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Self-healing ssh forward: maraathi heavydb thrift -> localhost:16310.
+     KeepAlive respawns ssh after every exit (dead tunnel, host flap,
+     reboot). Install: cp to ~/Library/LaunchAgents/ then
+       launchctl bootstrap gui/$(id -u) <plist> -->
+<dict>
+  <key>Label</key>
+  <string>com.heavy.maraathi-tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ssh</string>
+    <string>-N</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>ExitOnForwardFailure=yes</string>
+    <string>-o</string><string>ServerAliveInterval=15</string>
+    <string>-o</string><string>ServerAliveCountMax=3</string>
+    <string>-o</string><string>ConnectTimeout=15</string>
+    <string>-o</string><string>StrictHostKeyChecking=accept-new</string>
+    <string>-L</string><string>16310:localhost:16310</string>
+    <string>-i</string><string>/Users/mflaxman/.ssh/maraathi_rsa</string>
+    <string>-p</string><string>2234</string>
+    <string>mike@64.62.168.194</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/maraathi-tunnel.out</string>
+  <key>StandardErrorPath</key><string>/tmp/maraathi-tunnel.err</string>
+</dict>
+</plist>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Self-healing vegaChart demo bridge on localhost:8799.
+     KeepAlive respawns on crash; the bridge itself self-heals thrift
+     sessions (see scripts/vega_bridge.py). heavydb module lives in the
+     pyh-venv — the interpreter path is load-bearing.
+     Install: cp to ~/Library/LaunchAgents/ then
+       launchctl bootstrap gui/$(id -u) <plist> -->
+<dict>
+  <key>Label</key>
+  <string>com.heavy.vega-bridge</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/tmp/pyh-venv/bin/python</string>
+    <string>/Users/mflaxman/heavyai-charting/scripts/vega_bridge.py</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/vega_bridge.log</string>
+  <key>StandardErrorPath</key><string>/tmp/vega_bridge.log</string>
+</dict>
+</plist>
