@@ -32,7 +32,11 @@
   posts every gallery spec (dialect + compiled VL with resolved domains) to
   bridge `/render`. Preflight voids the run if bridge/server/tables are down
   (exit 2); a render that crashes heavydb is reported SERVER-CRASH and the
-  rest BLOCKED. Flags: `--only id,id`, `--save <dir>` writes PNGs,
+  rest BLOCKED. Returned PNGs are decoded and audited for content — FAIL on
+  zero drawn pixels or a single color over >=10% of the canvas (the
+  zero-draw/solid-fill failure modes of silently-ignored mark props);
+  WARN on single-color or <0.5% coverage (`--strict` escalates WARN to
+  FAIL). Flags: `--only id,id`, `--save <dir>` writes PNGs,
   `BRIDGE=` env overrides the endpoint.
 
 ## Live tables on the demo server (verified via information_schema)

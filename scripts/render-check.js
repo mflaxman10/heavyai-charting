@@ -16,9 +16,10 @@
  *   npm run render-check                 # all specs, summary + exit code
  *   node scripts/render-check.js --only choropleth,symbol-heatmap
  *   node scripts/render-check.js --save /tmp/renders
+ *   node scripts/render-check.js --strict       # warnings count as failures
  *   BRIDGE=http://localhost:8799 node scripts/render-check.js
  *
- * Exit codes: 0 = every spec rendered, 1 = render failures,
+ * Exit codes: 0 = every spec rendered real content, 1 = failures,
  *             2 = infra down (invalid run — nothing was actually tested).
  *
  * Semantics that matter (all live-verified, see AGENTS.md):
@@ -31,11 +32,20 @@
  *   - Compiled VL specs need literal domains; they are resolved through
  *     domainQueries (MIN/MAX for quantitative, DISTINCT for nominal) the
  *     same way vegaChart.renderAsync does.
+ *   - "Returned a PNG" is not enough: specs have rendered transparent or
+ *     solid-fill images while reporting success (silently-ignored mark
+ *     props, off-canvas coords). Each PNG is decoded and audited for
+ *     drawn-pixel coverage and color diversity — the two metrics that
+ *     caught those failures. FAIL = zero drawn pixels or a single color
+ *     over >=10% of the canvas; WARN = single-color or <0.5% coverage
+ *     (plausibly legit sparse/monochrome output; --strict makes it FAIL).
  */
 
 const http = require("http")
 const fs = require("fs")
 const path = require("path")
+const zlib = require("zlib")
+const inflate = require("util").promisify(zlib.inflate)
 
 process.env.BABEL_ENV = "test"
 require("@babel/register")
@@ -62,6 +72,7 @@ const flag = name => {
 }
 const only = flag("--only") ? flag("--only").split(",") : null
 const saveDir = flag("--save")
+const strict = args.includes("--strict")
 
 const post = (urlPath, body, timeout) =>
   new Promise((res, rej) => {
@@ -138,6 +149,125 @@ function savePng(id, image) {
   )
 }
 
+// --- minimal PNG decoder (no deps): enough to audit render output ---
+// render_vega PNGs are 8-bit RGBA non-interlaced; RGB decodes too. Anything
+// else returns {unsupported} — the render still counts, metrics are skipped.
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+const paeth = (a, b, c) => {
+  const p = a + b - c
+  const pa = Math.abs(p - a)
+  const pb = Math.abs(p - b)
+  const pc = Math.abs(p - c)
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+}
+
+async function decodePng(buf) {
+  if (buf.length < 8 || !buf.subarray(0, 8).equals(PNG_SIG)) {
+    throw new Error("not a png")
+  }
+  let pos = 8
+  let ihdr = null
+  const idat = []
+  while (pos + 8 <= buf.length) {
+    const len = buf.readUInt32BE(pos)
+    const type = buf.toString("ascii", pos + 4, pos + 8)
+    const data = buf.subarray(pos + 8, pos + 8 + len)
+    if (type === "IHDR") {
+      ihdr = data
+    } else if (type === "IDAT") {
+      idat.push(data)
+    } else if (type === "IEND") {
+      break
+    }
+    pos += 12 + len
+  }
+  if (!ihdr || !idat.length) {
+    throw new Error("truncated png")
+  }
+  const width = ihdr.readUInt32BE(0)
+  const height = ihdr.readUInt32BE(4)
+  const bpp = ihdr[9] === 6 ? 4 : ihdr[9] === 2 ? 3 : 0
+  if (ihdr[8] !== 8 || !bpp || ihdr[12] !== 0) {
+    return {
+      unsupported: `bitDepth=${ihdr[8]} colorType=${ihdr[9]} interlace=${ihdr[12]}`
+    }
+  }
+  const raw = await inflate(Buffer.concat(idat))
+  const stride = width * bpp
+  const out = Buffer.alloc(height * stride)
+  let prev = Buffer.alloc(stride)
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)]
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1))
+    const dst = out.subarray(y * stride, (y + 1) * stride)
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? dst[x - bpp] : 0
+      const b = prev[x]
+      const c = x >= bpp ? prev[x - bpp] : 0
+      let v = line[x]
+      if (filter === 1) {
+        v += a
+      } else if (filter === 2) {
+        v += b
+      } else if (filter === 3) {
+        v += (a + b) >> 1
+      } else if (filter === 4) {
+        v += paeth(a, b, c)
+      }
+      dst[x] = v & 0xff
+    }
+    prev = dst
+  }
+  return { width, height, bpp, data: out }
+}
+
+/** drawn-pixel count, canvas coverage, and distinct colors among alpha>0 px. */
+async function pngMetrics(image) {
+  const b64 = image.startsWith("data:") ? image.split(",")[1] : image
+  const png = await decodePng(Buffer.from(b64, "base64"))
+  if (png.unsupported) {
+    return png
+  }
+  const { width, height, bpp, data } = png
+  let drawn = 0
+  const colors = new Set()
+  for (let i = 0; i < width * height; i++) {
+    const off = i * bpp
+    if (bpp === 3 || data[off + 3] > 0) {
+      drawn++
+      if (colors.size < 200000) {
+        colors.add(
+          bpp === 4 ? data.readUInt32BE(off) : (data.readUIntBE(off, 3) << 8) | 0xff
+        )
+      }
+    }
+  }
+  return {
+    drawn,
+    total: width * height,
+    coverage: drawn / (width * height),
+    colors: colors.size
+  }
+}
+
+/** "rendered" vs "rendered something real" — see header notes. */
+function contentVerdict(m) {
+  if (m.drawn === 0) {
+    return { status: "fail", note: "zero-draw (no visible pixels)" }
+  }
+  const cov = `${(m.coverage * 100).toFixed(1)}% cov`
+  if (m.colors === 1) {
+    return m.coverage >= 0.1
+      ? { status: "fail", note: `solid-fill (1 color, ${cov})` }
+      : { status: "warn", note: `1 color, ${cov}` }
+  }
+  if (m.coverage < 0.005) {
+    return { status: "warn", note: `sparse (${(m.coverage * 100).toFixed(2)}% cov)` }
+  }
+  return { status: "ok", note: `${cov}, ${m.colors} colors` }
+}
+
 const main = async () => {
   console.log(`render-check → ${BRIDGE}`)
 
@@ -184,6 +314,7 @@ const main = async () => {
 
   let pass = 0
   let fail = 0
+  let warns = 0
   let blocked = 0
   const examples = []
   for (const e of vegaChartExamples({ lane: "server" })) {
@@ -220,8 +351,27 @@ const main = async () => {
         if (saveDir) {
           await savePng(ex.id, r.image)
         }
-        console.log(`${ex.id.padEnd(24)} OK`)
-        pass++
+        const m = await pngMetrics(r.image)
+        if (m.unsupported) {
+          console.log(
+            `${ex.id.padEnd(24)} OK   (metrics skipped: ${m.unsupported})`
+          )
+          pass++
+          continue
+        }
+        const v = contentVerdict(m)
+        const label = `${m.drawn}px ${v.note}`
+        if (v.status === "fail" || (strict && v.status === "warn")) {
+          console.log(`${ex.id.padEnd(24)} FAIL  ${label}`)
+          fail++
+        } else if (v.status === "warn") {
+          console.log(`${ex.id.padEnd(24)} WARN  ${label}`)
+          warns++
+          pass++
+        } else {
+          console.log(`${ex.id.padEnd(24)} OK    ${label}`)
+          pass++
+        }
       } else {
         const msg = r.error ? String(r.error) : JSON.stringify(r).slice(0, 120)
         // was it a spec error or did the server die on us?
@@ -256,6 +406,7 @@ const main = async () => {
 
   console.log(
     `\n${pass} rendered, ${fail} failed` +
+      (warns ? `, ${warns} with warnings` : "") +
       (blocked ? `, ${blocked} blocked by server death` : "")
   )
   process.exitCode = fail ? 1 : 0
